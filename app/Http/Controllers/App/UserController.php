@@ -1,0 +1,235 @@
+<?php
+
+namespace App\Http\Controllers\App;
+
+use App\Http\Controllers\Controller;
+use App\Jobs\SendUserInvitationEmail;
+use App\Models\Estate;
+use App\Models\User;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+
+class UserController extends Controller
+{
+    public function index(Request $request): View
+    {
+        $user = $request->user();
+        abort_unless($user->isPlatformAdmin() || $user->isEstateAdmin(), 403);
+
+        $filters = $this->indexFilters($request, $user);
+        $roles = $this->filterableRoles($user);
+
+        $users = User::query()
+            ->with('estate')
+            ->withSum([
+                'securityFeeCharges as outstanding_levy_amount' => fn ($query) => $query->whereIn('status', ['due', 'pending_review']),
+            ], 'amount')
+            ->when(! $user->isPlatformAdmin(), fn ($query) => $query->where('estate_id', $user->estate_id))
+            ->when(
+                $user->isPlatformAdmin() && $filters['estate_id'] !== '',
+                fn ($query) => $query->where('estate_id', (int) $filters['estate_id'])
+            )
+            ->when($filters['role'] !== '', fn ($query) => $query->where('role', $filters['role']))
+            ->when($filters['status'] === 'active', fn ($query) => $query->whereNotNull('password_set_at'))
+            ->when($filters['status'] === 'pending', fn ($query) => $query->whereNull('password_set_at'))
+            ->when($filters['q'] !== '', function ($query) use ($filters) {
+                $term = $filters['q'];
+                $query->where(function ($query) use ($term) {
+                    $query->where('name', 'like', '%'.$term.'%')
+                        ->orWhere('email', 'like', '%'.$term.'%')
+                        ->orWhere('phone', 'like', '%'.$term.'%')
+                        ->orWhere('unit_number', 'like', '%'.$term.'%');
+                });
+            })
+            ->orderBy('name')
+            ->paginate(12)
+            ->withQueryString();
+
+        return view('app.users.index', [
+            'users' => $users,
+            'filters' => $filters,
+            'roles' => $roles,
+            'estates' => $this->availableEstates($user),
+        ]);
+    }
+
+    public function create(Request $request): View
+    {
+        $user = $request->user();
+        abort_unless($user->isPlatformAdmin() || $user->isEstateAdmin(), 403);
+
+        return view('app.users.create', [
+            'estates' => $this->availableEstates($user),
+            'roles' => $this->availableRoles($user),
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $actor = $request->user();
+        abort_unless($actor->isPlatformAdmin() || $actor->isEstateAdmin(), 403);
+
+        $validated = $this->validated($request, $actor);
+
+        $user = User::create([
+            ...$validated,
+            'password' => Str::password(32),
+            'password_set_at' => null,
+        ]);
+
+        SendUserInvitationEmail::dispatch($user);
+
+        return redirect()
+            ->route('app.users.show', $user)
+            ->with('status', 'User invited. A password setup email has been queued for '.$user->email.'.');
+    }
+
+    public function show(Request $request, User $user): View
+    {
+        $this->authorizeManage($request, $user);
+
+        $user->load('estate');
+
+        return view('app.users.show', ['managedUser' => $user]);
+    }
+
+    public function edit(Request $request, User $user): View
+    {
+        $actor = $request->user();
+        $this->authorizeManage($request, $user);
+
+        return view('app.users.edit', [
+            'managedUser' => $user,
+            'estates' => $this->availableEstates($actor),
+            'roles' => $this->availableRoles($actor),
+        ]);
+    }
+
+    public function update(Request $request, User $user): RedirectResponse
+    {
+        $actor = $request->user();
+        $this->authorizeManage($request, $user);
+
+        $user->update($this->validated($request, $actor, $user));
+
+        return redirect()->route('app.users.show', $user)->with('status', 'User updated.');
+    }
+
+    public function destroy(Request $request, User $user): RedirectResponse
+    {
+        $this->authorizeManage($request, $user);
+        abort_if($request->user()->is($user), 403, 'You cannot delete your own account.');
+
+        $user->delete();
+
+        return redirect()->route('app.users.index')->with('status', 'User deleted.');
+    }
+
+    public function resendInvitation(Request $request, User $user): RedirectResponse
+    {
+        $this->authorizeManage($request, $user);
+        abort_if($user->hasSetPassword(), 403, 'This user has already completed registration.');
+
+        SendUserInvitationEmail::dispatch($user);
+
+        return back()->with('status', 'Password setup email has been queued for '.$user->email.'.');
+    }
+
+    private function validated(Request $request, User $actor, ?User $managed = null): array
+    {
+        $roles = $this->availableRoles($actor);
+
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'email' => [
+                'required',
+                'email',
+                'max:180',
+                Rule::unique('users', 'email')->ignore($managed?->id),
+            ],
+            'phone' => ['nullable', 'string', 'max:40'],
+            'unit_number' => ['nullable', 'string', 'max:40'],
+            'role' => ['required', Rule::in($roles)],
+            'occupies_unit' => ['sometimes', 'boolean'],
+            'estate_id' => [
+                Rule::requiredIf(fn () => $actor->isPlatformAdmin() && $request->string('role')->toString() !== 'platform_admin'),
+                'nullable',
+                'exists:estates,id',
+            ],
+            'preferred_otp_channel' => ['required', 'in:whatsapp,whatsapp_share,sms'],
+            'whatsapp_number' => ['nullable', 'string', 'max:40'],
+        ]);
+
+        if (! $actor->isPlatformAdmin()) {
+            $data['estate_id'] = $actor->estate_id;
+        }
+
+        if (($data['role'] ?? null) === 'platform_admin') {
+            $data['estate_id'] = null;
+            $data['occupies_unit'] = false;
+        } elseif (($data['role'] ?? null) === 'resident') {
+            $data['occupies_unit'] = true;
+        } else {
+            $data['occupies_unit'] = $request->boolean('occupies_unit');
+        }
+
+        return $data;
+    }
+
+    private function availableEstates(User $actor)
+    {
+        return Estate::query()
+            ->when(! $actor->isPlatformAdmin(), fn ($query) => $query->whereKey($actor->estate_id))
+            ->orderBy('name')
+            ->get(['id', 'name']);
+    }
+
+    private function availableRoles(User $actor): array
+    {
+        return $actor->isPlatformAdmin()
+            ? ['platform_admin', 'estate_admin', 'guard', 'resident']
+            : ['guard', 'resident'];
+    }
+
+    private function filterableRoles(User $actor): array
+    {
+        return $actor->isPlatformAdmin()
+            ? ['platform_admin', 'estate_admin', 'guard', 'resident']
+            : ['estate_admin', 'guard', 'resident'];
+    }
+
+    private function indexFilters(Request $request, User $actor): array
+    {
+        $role = trim((string) $request->query('role', ''));
+        $status = trim((string) $request->query('status', ''));
+        $estateId = (string) $request->query('estate_id', '');
+
+        return [
+            'q' => trim((string) $request->query('q', '')),
+            'role' => in_array($role, $this->filterableRoles($actor), true) ? $role : '',
+            'status' => in_array($status, ['active', 'pending'], true) ? $status : '',
+            'estate_id' => $actor->isPlatformAdmin() && ctype_digit($estateId) ? $estateId : '',
+        ];
+    }
+
+    private function authorizeManage(Request $request, User $managed): void
+    {
+        $actor = $request->user();
+
+        abort_unless($actor, 403);
+
+        if ($actor->isPlatformAdmin()) {
+            return;
+        }
+
+        abort_unless(
+            $actor->isEstateAdmin()
+                && $actor->estate_id === $managed->estate_id
+                && in_array($managed->role, ['guard', 'resident'], true),
+            403
+        );
+    }
+}

@@ -1,0 +1,174 @@
+<?php
+
+namespace App\Http\Controllers\App;
+
+use App\Http\Controllers\Controller;
+use App\Models\Election;
+use App\Models\ElectionCandidate;
+use App\Models\ElectionPosition;
+use App\Models\Estate;
+use App\Models\User;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
+
+class ElectionController extends Controller
+{
+    public function index(Request $request): View
+    {
+        $estate = $this->managedEstate($request);
+
+        $elections = Election::query()
+            ->where('estate_id', $estate->id)
+            ->withCount('positions')
+            ->latest()
+            ->paginate(12);
+
+        return view('app.elections.index', compact('estate', 'elections'));
+    }
+
+    public function create(Request $request): View
+    {
+        $estate = $this->managedEstate($request);
+
+        return view('app.elections.create', compact('estate'));
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $estate = $this->managedEstate($request);
+
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:160'],
+            'description' => ['nullable', 'string', 'max:2000'],
+            'starts_at' => ['required', 'date'],
+            'ends_at' => ['required', 'date', 'after:starts_at'],
+            'positions' => ['required', 'string', 'max:2000'],
+        ]);
+
+        $positions = collect(preg_split('/\r\n|\r|\n/', $validated['positions']))
+            ->map(fn (string $line) => trim($line))
+            ->filter()
+            ->unique()
+            ->values();
+
+        abort_unless($positions->isNotEmpty(), 422, 'Add at least one EXCO position.');
+
+        $election = Election::create([
+            'estate_id' => $estate->id,
+            'title' => $validated['title'],
+            'description' => $validated['description'] ?? null,
+            'starts_at' => $validated['starts_at'],
+            'ends_at' => $validated['ends_at'],
+            'status' => 'draft',
+        ]);
+
+        foreach ($positions as $index => $title) {
+            $election->positions()->create([
+                'title' => $title,
+                'sort_order' => $index,
+            ]);
+        }
+
+        return redirect()
+            ->route('app.elections.show', $election)
+            ->with('status', 'Election created. Add candidates, then open voting.');
+    }
+
+    public function show(Request $request, Election $election): View
+    {
+        $this->authorizeElection($request, $election);
+        $election->closeIfElapsed();
+        $election->load(['positions.candidates.votes', 'positions.votes']);
+
+        $residents = User::query()
+            ->where('estate_id', $election->estate_id)
+            ->where('role', 'resident')
+            ->orderBy('name')
+            ->get(['id', 'name', 'unit_number']);
+
+        $results = $election->positions->map(function (ElectionPosition $position) {
+            return [
+                'position' => $position,
+                'totals' => $position->candidates->map(fn (ElectionCandidate $candidate) => [
+                    'candidate' => $candidate,
+                    'votes' => $candidate->votes->count(),
+                ])->sortByDesc('votes')->values(),
+                'ballots' => $position->votes->count(),
+            ];
+        });
+
+        return view('app.elections.show', [
+            'election' => $election,
+            'residents' => $residents,
+            'results' => $results,
+        ]);
+    }
+
+    public function open(Request $request, Election $election): RedirectResponse
+    {
+        $this->authorizeElection($request, $election);
+
+        $election->openForVoting();
+
+        return back()->with('status', 'Voting is open.');
+    }
+
+    public function close(Request $request, Election $election): RedirectResponse
+    {
+        $this->authorizeElection($request, $election);
+
+        $election->close();
+
+        return back()->with('status', 'Election closed.');
+    }
+
+    public function storeCandidate(Request $request, Election $election): RedirectResponse
+    {
+        $this->authorizeElection($request, $election);
+        abort_unless($election->isDraft(), 403, 'Candidates can only be added while the election is in draft.');
+
+        $validated = $request->validate([
+            'election_position_id' => ['required', 'exists:election_positions,id'],
+            'user_id' => ['nullable', 'exists:users,id'],
+            'name' => ['nullable', 'string', 'max:120'],
+            'manifesto' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $position = $election->positions()->whereKey($validated['election_position_id'])->firstOrFail();
+        $resident = null;
+
+        if (filled($validated['user_id'] ?? null)) {
+            $resident = User::query()
+                ->where('estate_id', $election->estate_id)
+                ->where('role', 'resident')
+                ->whereKey($validated['user_id'])
+                ->firstOrFail();
+        }
+
+        $name = $resident?->name ?: trim((string) ($validated['name'] ?? ''));
+        abort_unless($name !== '', 422, 'Choose a resident or enter a candidate name.');
+
+        $position->candidates()->create([
+            'user_id' => $resident?->id,
+            'name' => $name,
+            'manifesto' => $validated['manifesto'] ?? null,
+        ]);
+
+        return back()->with('status', $name.' added as a candidate.');
+    }
+
+    private function managedEstate(Request $request): Estate
+    {
+        $user = $request->user();
+        abort_unless($user?->isEstateAdmin() && $user->estate_id, 403);
+
+        return $user->estate;
+    }
+
+    private function authorizeElection(Request $request, Election $election): void
+    {
+        $estate = $this->managedEstate($request);
+        abort_unless((int) $election->estate_id === (int) $estate->id, 403);
+    }
+}
