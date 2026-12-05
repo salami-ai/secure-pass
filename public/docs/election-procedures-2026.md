@@ -1,5 +1,5 @@
 ---
-title: "RESIDENTIAL ESTATE ELECTION 2026"
+title: "PERPETUAL HELP ESTATE ELECTION 2026"
 subtitle: "Rules, Guidelines & Timetable"
 author: "Electoral Umpire: Pastor Akeem Salami"
 date: "December 2026"
@@ -9,7 +9,7 @@ colorlinks: true
 ---
 
 \begin{center}
-\Large\textbf{RESIDENTIAL ESTATE ELECTION 2026}\\[0.3cm]
+\Large\textbf{PERPETUAL HELP ESTATE ELECTION 2026}\\[0.3cm]
 \large\textit{Rules, Guidelines \& Timetable}\\[0.5cm]
 \textbf{Electoral Umpire: Pastor Akeem Salami}
 \end{center}
@@ -57,17 +57,24 @@ colorlinks: true
 
 # NOMINATION PROCESS
 
-1. Nominations should be sent to the Electoral Umpire (Pastor Akeem Salami) via private message or as directed
+1. **Submit nominations online at:**
 
-2. Each nomination must include:
+   \centerline{\textbf{https://phe.sera.com.ng/nominate/perpetual-help-estate}}
+
+2. The online form will collect all required information:
    - Full name of nominee
    - House/flat number
+   - Phone number or email
    - Post being contested
-   - Name of proposer and seconder
+   - Name and house number of proposer
+   - Name and house number of seconder
+   - Optional: Brief manifesto or statement
 
 3. Self-nomination is allowed but must still have a seconder
 
 4. Nominees must confirm acceptance within 24 hours of nomination
+
+5. All nominations will be reviewed by the Electoral Umpire
 
 \vspace{0.8cm}
 
