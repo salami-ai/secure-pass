@@ -59,7 +59,7 @@ colorlinks: true
 
 1. **Submit nominations online at:**
 
-   \centerline{\textbf{https://phe.sera.com.ng/nominate/perpetual-help-estate}}
+   \centerline{\textbf{https://securepass.sera.com.ng/nominate/perpetual-help-estate}}
 
 2. The online form will collect all required information:
    - Full name of nominee

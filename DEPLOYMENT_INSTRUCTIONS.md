@@ -1,6 +1,6 @@
 # Secure Pass - Shared Hosting Deployment Guide
 
-Deploy to **phe.sera.com.ng** on shared hosting without SSH access.
+Deploy to **securepass.sera.com.ng** on shared hosting without SSH access.
 
 ---
 
@@ -35,7 +35,7 @@ Shared hosting typically serves from `public_html` or a subdomain folder. Larave
 │   ├── .env
 │   └── ...
 │
-└── phe.sera.com.ng/          ← Subdomain document root (web-accessible)
+└── securepass.sera.com.ng/          ← Subdomain document root (web-accessible)
     ├── index.php             ← Modified from public/index.php
     ├── .htaccess             ← From public/.htaccess
     ├── build/                ← From public/build/
@@ -68,7 +68,7 @@ This includes:
 ### B. Upload Public Files
 
 Upload the **contents of `public/`** to the subdomain's document root:
-- `/home/yourusername/phe.sera.com.ng/`
+- `/home/yourusername/securepass.sera.com.ng/`
 
 This includes:
 - `index.php`
@@ -81,7 +81,7 @@ This includes:
 
 ## Step 3: Modify `index.php`
 
-Edit `/home/yourusername/phe.sera.com.ng/index.php` to point to the Laravel app:
+Edit `/home/yourusername/securepass.sera.com.ng/index.php` to point to the Laravel app:
 
 **Find these lines:**
 ```php
@@ -114,7 +114,7 @@ $app = require_once __DIR__.'/../secure-pass/bootstrap/app.php';
 APP_NAME="Secure Pass"
 APP_ENV=production
 APP_DEBUG=false
-APP_URL=https://phe.sera.com.ng
+APP_URL=https://securepass.sera.com.ng
 
 DB_CONNECTION=mysql
 DB_HOST=localhost
@@ -177,7 +177,7 @@ cd ~/secure-pass && php artisan migrate --force && php artisan db:seed --force
    echo 'Done. DELETE THIS FILE NOW.';
    ```
 
-2. Visit: `https://phe.sera.com.ng/migrate-once.php?key=YOUR_UNIQUE_SECRET_HERE`
+2. Visit: `https://securepass.sera.com.ng/migrate-once.php?key=YOUR_UNIQUE_SECRET_HERE`
 
 3. **IMMEDIATELY DELETE** the `migrate-once.php` file after use
 
@@ -197,14 +197,14 @@ echo 'Storage symlink created.';
 unlink(__FILE__); // Self-delete
 ```
 
-Visit it once: `https://phe.sera.com.ng/create-symlink.php`
+Visit it once: `https://securepass.sera.com.ng/create-symlink.php`
 
 ---
 
 ## Step 9: Verify Deployment
 
-1. Visit `https://phe.sera.com.ng/` - should show the marketing homepage
-2. Visit `https://phe.sera.com.ng/login` - should show login page
+1. Visit `https://securepass.sera.com.ng/` - should show the marketing homepage
+2. Visit `https://securepass.sera.com.ng/login` - should show login page
 3. Test login with seeded credentials:
    - **Platform Admin:** `admin@securepass.app` / `password`
    - **Estate Admin:** `ops@oakviewsecurepass.app` / `password`
