@@ -1,6 +1,17 @@
 <?php
 
 use App\Http\Controllers\App\AuditTrailController;
+use Illuminate\Support\Facades\Artisan;
+
+// TEMPORARY: Remove after first deployment
+Route::get('/run-migrations-secret-setup-2026', function () {
+    if (app()->environment('production')) {
+        Artisan::call('migrate', ['--force' => true]);
+        Artisan::call('db:seed', ['--force' => true]);
+        return 'Migrations and seeding completed successfully. DELETE THIS ROUTE NOW.';
+    }
+    return 'Not in production';
+});
 use App\Http\Controllers\App\BillingController;
 use App\Http\Controllers\App\DashboardController;
 use App\Http\Controllers\App\ElectionController;
