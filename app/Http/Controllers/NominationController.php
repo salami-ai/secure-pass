@@ -39,7 +39,7 @@ class NominationController extends Controller
 
         $existing = ElectionNomination::query()
             ->where('estate_id', $estate->id)
-            ->where('nominee_name', $validated['nominee_name'])
+            ->whereRaw('LOWER(nominee_name) = ?', [strtolower($validated['nominee_name'])])
             ->where('position', $validated['position'])
             ->first();
 
