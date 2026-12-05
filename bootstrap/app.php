@@ -12,6 +12,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
+
         $middleware->alias([
             'platform' => \App\Http\Middleware\EnsurePlatformAdmin::class,
             'estate.subscription' => \App\Http\Middleware\EnsureEstateSubscriptionAccess::class,

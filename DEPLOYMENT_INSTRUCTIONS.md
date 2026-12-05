@@ -153,39 +153,33 @@ Via cPanel File Manager or FTP, ensure these folders are writable (chmod 775 or 
 
 ## Step 7: Run Migrations (One-Time Setup)
 
-Since you don't have SSH access, use the temporary migration route:
+Since you don't have SSH access, you'll need to run migrations using a secure temporary method:
 
-1. **Visit this URL in your browser:**
-   ```
-   https://phe.sera.com.ng/run-migrations-secret-setup-2026
-   ```
+### Option A: Use cPanel's PHP CLI (if available)
+Some hosts provide terminal access via cPanel:
+```bash
+cd ~/secure-pass && php artisan migrate --force && php artisan db:seed --force
+```
 
-2. You should see:
-   ```
-   Migrations and seeding completed successfully. DELETE THIS ROUTE NOW.
-   ```
+### Option B: Temporary Migration Script
 
-3. **IMPORTANT:** Immediately delete the migration route from `routes/web.php`:
-   
-   Remove these lines (near the top of the file):
+1. Create a one-time migration file `migrate-once.php` in subdomain root:
    ```php
-   // TEMPORARY: Remove after first deployment
-   Route::get('/run-migrations-secret-setup-2026', function () {
-       if (app()->environment('production')) {
-           Artisan::call('migrate', ['--force' => true]);
-           Artisan::call('db:seed', ['--force' => true]);
-           return 'Migrations and seeding completed successfully. DELETE THIS ROUTE NOW.';
-       }
-       return 'Not in production';
-   });
-   ```
+   <?php
+   $secret = 'YOUR_UNIQUE_SECRET_HERE'; // Change this!
+   if (($_GET['key'] ?? '') !== $secret) { die('Forbidden'); }
    
-   Also remove:
-   ```php
-   use Illuminate\Support\Facades\Artisan;
+   require __DIR__ . '/../secure-pass/vendor/autoload.php';
+   $app = require_once __DIR__ . '/../secure-pass/bootstrap/app.php';
+   $kernel = $app->make(Illuminate\Contracts\Console\Kernel::class);
+   $kernel->call('migrate', ['--force' => true]);
+   $kernel->call('db:seed', ['--force' => true]);
+   echo 'Done. DELETE THIS FILE NOW.';
    ```
 
-4. Re-upload the cleaned `routes/web.php` file.
+2. Visit: `https://phe.sera.com.ng/migrate-once.php?key=YOUR_UNIQUE_SECRET_HERE`
+
+3. **IMMEDIATELY DELETE** the `migrate-once.php` file after use
 
 ---
 
@@ -238,11 +232,16 @@ Visit it once: `https://phe.sera.com.ng/create-symlink.php`
 
 ## Security Checklist
 
-- [ ] Delete the migration route after first run
-- [ ] Set `APP_DEBUG=false`
-- [ ] Use strong database passwords
-- [ ] Enable HTTPS (should be automatic with subdomain)
-- [ ] Change default seeded passwords for production users
+- [ ] Delete migration script immediately after first run
+- [ ] Set `APP_DEBUG=false` in `.env`
+- [ ] Set `APP_ENV=production` in `.env`
+- [ ] Set `SESSION_ENCRYPT=true` in `.env`
+- [ ] Set `SESSION_SECURE_COOKIE=true` in `.env`
+- [ ] Use strong, unique database passwords
+- [ ] Enable HTTPS (required - app enforces HTTPS in production)
+- [ ] Change default seeded passwords for all production users
+- [ ] Verify security headers are present (X-Frame-Options, etc.)
+- [ ] Run `composer audit` and `npm audit` before deployment
 
 ---
 
