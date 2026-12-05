@@ -86,6 +86,7 @@
                                 <a href="{{ route('app.billing.show') }}" @class(['is-active' => request()->routeIs('app.billing.*')])>Billing</a>
                                 @if (auth()->user()->estate?->hasAddon('elections'))
                                     <a href="{{ route('app.elections.index') }}" @class(['is-active' => request()->routeIs('app.elections.*')])>EXCO elections</a>
+                                    <a href="{{ route('app.nominations.index') }}" @class(['is-active' => request()->routeIs('app.nominations.*')])>Nominations</a>
                                 @endif
                                 @if (auth()->user()->estate?->hasAddon('bulk_sms'))
                                     <a href="{{ route('app.sms-campaigns.index') }}" @class(['is-active' => request()->routeIs('app.sms-campaigns.*')])>Bulk SMS</a>

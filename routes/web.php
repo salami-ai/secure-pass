@@ -28,6 +28,8 @@ use App\Http\Controllers\PaystackWebhookController;
 use App\Http\Controllers\Resident\ElectionController as ResidentElectionController;
 use App\Http\Controllers\Resident\SecurityFeeController as ResidentSecurityFeeController;
 use App\Http\Controllers\Resident\VisitorPassController as ResidentVisitorPassController;
+use App\Http\Controllers\NominationController;
+use App\Http\Controllers\App\NominationController as AppNominationController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [MarketingController::class, 'home'])->name('home');
@@ -38,6 +40,10 @@ Route::post('/contact', [MarketingController::class, 'submitContact'])->name('co
 Route::get('/terms', [MarketingController::class, 'terms'])->name('terms');
 Route::get('/privacy', [MarketingController::class, 'privacy'])->name('privacy');
 Route::get('/demo', DemoController::class)->name('demo');
+
+Route::get('/nominate/{estate?}', [NominationController::class, 'create'])->name('nominations.create');
+Route::post('/nominate/{estate}', [NominationController::class, 'store'])->name('nominations.store');
+Route::get('/nominate/{estate}/thanks', [NominationController::class, 'thanks'])->name('nominations.thanks');
 
 Route::get('/billing/callback', [BillingController::class, 'callback'])->name('billing.callback');
 Route::get('/fees/callback', [ResidentSecurityFeeController::class, 'callback'])->name('fees.callback');
@@ -107,6 +113,11 @@ Route::middleware('auth')->prefix('app')->name('app.')->group(function () {
             Route::post('/elections/{election}/open', [ElectionController::class, 'open'])->name('elections.open');
             Route::post('/elections/{election}/close', [ElectionController::class, 'close'])->name('elections.close');
             Route::post('/elections/{election}/candidates', [ElectionController::class, 'storeCandidate'])->name('elections.candidates.store');
+
+            Route::get('/nominations', [AppNominationController::class, 'index'])->name('nominations.index');
+            Route::get('/nominations/{nomination}', [AppNominationController::class, 'show'])->name('nominations.show');
+            Route::post('/nominations/{nomination}/accept', [AppNominationController::class, 'accept'])->name('nominations.accept');
+            Route::post('/nominations/{nomination}/reject', [AppNominationController::class, 'reject'])->name('nominations.reject');
         });
 
         Route::middleware('estate.addon:bulk_sms')->group(function () {

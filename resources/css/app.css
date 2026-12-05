@@ -2996,3 +2996,431 @@ html[data-theme='light'] .theme-toggle [data-theme-icon-moon] {
         align-self: start;
     }
 }
+
+/* Nomination Form Styles */
+.nomination-form-container {
+    display: grid;
+    gap: 2rem;
+    max-width: 72rem;
+    margin: 0 auto;
+    padding: 0 1rem 3rem;
+}
+
+@media (min-width: 900px) {
+    .nomination-form-container {
+        grid-template-columns: 1fr 20rem;
+    }
+}
+
+.nomination-form-card {
+    padding: 1.5rem;
+    border-radius: 1.25rem;
+    border: 1px solid var(--sp-border);
+    background: var(--sp-card-bg);
+}
+
+.nomination-form {
+    display: grid;
+    gap: 2rem;
+}
+
+.form-section {
+    display: grid;
+    gap: 1rem;
+}
+
+.form-section__title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-family: var(--font-display);
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--sp-ink);
+    margin: 0;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--sp-border);
+}
+
+.form-section__title svg {
+    color: var(--sp-accent);
+}
+
+.form-grid {
+    display: grid;
+    gap: 1rem;
+}
+
+@media (min-width: 600px) {
+    .form-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+.form-grid--2col {
+    grid-template-columns: repeat(2, 1fr);
+}
+
+.form-field {
+    display: grid;
+    gap: 0.35rem;
+}
+
+.form-label {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--sp-ink);
+}
+
+.form-label em {
+    color: #f43f5e;
+    font-style: normal;
+}
+
+.form-field input,
+.form-field select,
+.form-field textarea {
+    padding: 0.65rem 0.85rem;
+    border-radius: 0.6rem;
+    border: 1px solid var(--sp-border);
+    background: var(--sp-panel-soft);
+    color: var(--sp-ink);
+    font-size: 0.9rem;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.form-field input:focus,
+.form-field select:focus,
+.form-field textarea:focus {
+    outline: none;
+    border-color: rgba(6, 182, 212, 0.5);
+    box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.15);
+}
+
+.form-field input::placeholder,
+.form-field textarea::placeholder {
+    color: var(--sp-muted);
+}
+
+.form-hint {
+    font-size: 0.75rem;
+    color: var(--sp-muted);
+}
+
+.form-error {
+    font-size: 0.8rem;
+    color: #f43f5e;
+    font-style: normal;
+}
+
+.form-actions {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 1rem;
+    border-top: 1px solid var(--sp-border);
+}
+
+.form-actions .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.nomination-aside {
+    display: grid;
+    gap: 1rem;
+    align-content: start;
+}
+
+.nomination-aside__card {
+    padding: 1.25rem;
+    border-radius: 1rem;
+    border: 1px solid var(--sp-border);
+    background: var(--sp-card-bg);
+}
+
+.nomination-aside__card h4 {
+    margin: 0 0 0.75rem;
+    font-family: var(--font-display);
+    font-size: 0.9rem;
+    font-weight: 700;
+    color: var(--sp-ink);
+}
+
+.nomination-aside__card p {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--sp-body);
+    line-height: 1.5;
+}
+
+.nomination-timeline {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 0.6rem;
+}
+
+.nomination-timeline__item {
+    display: flex;
+    gap: 0.75rem;
+    padding: 0.5rem 0.6rem;
+    border-radius: 0.5rem;
+    background: var(--sp-panel-soft);
+}
+
+.nomination-timeline__item--active {
+    background: rgba(6, 182, 212, 0.12);
+    border: 1px solid rgba(6, 182, 212, 0.25);
+}
+
+.nomination-timeline__date {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--sp-accent);
+    white-space: nowrap;
+}
+
+.nomination-timeline__label {
+    font-size: 0.8rem;
+    color: var(--sp-body);
+}
+
+.nomination-requirements {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 0.5rem;
+}
+
+.nomination-requirements li {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    font-size: 0.8rem;
+    color: var(--sp-body);
+}
+
+.nomination-requirements li::before {
+    content: '✓';
+    color: var(--sp-accent);
+    font-weight: 700;
+}
+
+/* Thank You Page */
+.thanks-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 5rem;
+    height: 5rem;
+    border-radius: 50%;
+    background: rgba(34, 211, 153, 0.15);
+    color: #34d399;
+    margin-bottom: 1.5rem;
+}
+
+.thanks-content {
+    max-width: 40rem;
+    margin: 0 auto;
+    padding: 0 1rem 3rem;
+    text-align: center;
+}
+
+.thanks-card {
+    text-align: left;
+    padding: 1.5rem;
+    border-radius: 1.25rem;
+    border: 1px solid var(--sp-border);
+    background: var(--sp-card-bg);
+    margin-bottom: 2rem;
+}
+
+.thanks-card h2 {
+    font-family: var(--font-display);
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--sp-ink);
+    margin: 0 0 1.25rem;
+}
+
+.thanks-steps {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 1rem;
+}
+
+.thanks-steps li {
+    display: flex;
+    gap: 1rem;
+    align-items: flex-start;
+}
+
+.thanks-steps__number {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    background: linear-gradient(135deg, rgba(6, 182, 212, 0.15), rgba(20, 184, 166, 0.1));
+    color: #22d3ee;
+    font-weight: 700;
+    font-size: 0.85rem;
+    flex-shrink: 0;
+}
+
+.thanks-steps li strong {
+    display: block;
+    color: var(--sp-ink);
+    font-weight: 600;
+    margin-bottom: 0.15rem;
+}
+
+.thanks-steps li p {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--sp-body);
+    line-height: 1.4;
+}
+
+.thanks-actions {
+    display: flex;
+    gap: 0.75rem;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+/* Admin Nomination Details */
+.nomination-details {
+    display: grid;
+    gap: 1.5rem;
+}
+
+@media (min-width: 600px) {
+    .nomination-details {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+.nomination-details__section {
+    padding: 1rem;
+    border-radius: 0.75rem;
+    background: var(--sp-panel-soft);
+}
+
+.nomination-details__section--full {
+    grid-column: 1 / -1;
+}
+
+.nomination-details__section h4 {
+    margin: 0 0 0.75rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--sp-muted);
+}
+
+.nomination-dl {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0;
+}
+
+.nomination-dl dt {
+    font-size: 0.75rem;
+    color: var(--sp-muted);
+}
+
+.nomination-dl dd {
+    margin: 0;
+    font-size: 0.9rem;
+    color: var(--sp-ink);
+    font-weight: 500;
+}
+
+.nomination-manifesto,
+.nomination-rejection {
+    font-size: 0.9rem;
+    line-height: 1.6;
+    color: var(--sp-body);
+    white-space: pre-wrap;
+}
+
+.nomination-rejection {
+    padding: 0.75rem;
+    border-radius: 0.5rem;
+    background: rgba(244, 63, 94, 0.1);
+    border: 1px solid rgba(244, 63, 94, 0.2);
+    color: #fb7185;
+}
+
+.nomination-details__meta {
+    grid-column: 1 / -1;
+    font-size: 0.75rem;
+    color: var(--sp-muted);
+    text-align: right;
+}
+
+.nomination-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    align-items: flex-end;
+}
+
+.nomination-reject-form {
+    display: flex;
+    gap: 0.75rem;
+    align-items: flex-end;
+    flex: 1;
+}
+
+.nomination-reject-form .form-field {
+    flex: 1;
+    min-width: 200px;
+}
+
+.btn-secondary--danger {
+    border-color: rgba(244, 63, 94, 0.3);
+    color: #fb7185;
+}
+
+.btn-secondary--danger:hover {
+    border-color: rgba(244, 63, 94, 0.5);
+    background: rgba(244, 63, 94, 0.1);
+}
+
+/* Admin Stats Grid */
+.admin-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.75rem;
+}
+
+@media (max-width: 600px) {
+    .admin-stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+/* Admin Empty State */
+.admin-empty {
+    padding: 3rem 1rem;
+    text-align: center;
+    color: var(--sp-muted);
+}
+
+.admin-empty svg {
+    margin-bottom: 1rem;
+    opacity: 0.5;
+}
+
+.admin-empty p {
+    margin: 0;
+}
