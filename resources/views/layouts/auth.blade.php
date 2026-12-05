@@ -18,7 +18,7 @@
         <div class="app-shell auth-shell">
             <div class="auth-card reveal">
                 <a href="{{ route('home') }}" class="auth-brand">
-                    <span class="auth-brand__mark"></span>
+                    <img src="{{ asset('app_logo.jpg') }}" alt="Secure Pass" class="auth-brand__logo">
                     Secure Pass
                 </a>
                 <h1 class="auth-title">@yield('heading')</h1>

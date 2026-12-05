@@ -15,7 +15,7 @@
             <aside class="admin-sidebar" id="admin-sidebar">
                 <div class="admin-sidebar__top">
                     <a href="{{ auth()->user()->isPlatformAdmin() ? route('app.platform.overview') : route('app.dashboard') }}" class="marketing-brand">
-                        <span class="marketing-brand__mark" aria-hidden="true"></span>
+                        <img src="{{ asset('app_logo.jpg') }}" alt="Secure Pass" class="marketing-brand__logo">
                         <span class="marketing-brand__name">Secure Pass</span>
                     </a>
                     <div class="admin-sidebar__actions">

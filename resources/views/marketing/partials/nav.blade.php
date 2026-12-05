@@ -1,7 +1,7 @@
 <header class="marketing-nav">
     <div class="marketing-nav__inner">
         <a href="{{ route('home') }}" class="marketing-brand">
-            <span class="marketing-brand__mark" aria-hidden="true"></span>
+            <img src="{{ asset('app_logo.jpg') }}" alt="Secure Pass" class="marketing-brand__logo">
             <span class="marketing-brand__name">Secure Pass</span>
         </a>
 
