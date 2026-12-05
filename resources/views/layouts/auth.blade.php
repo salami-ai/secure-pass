@@ -9,14 +9,25 @@
     </head>
     <body>
         @include('partials.theme-toggle')
+        <div class="auth-bg" aria-hidden="true">
+            <div class="auth-bg__orb auth-bg__orb--1"></div>
+            <div class="auth-bg__orb auth-bg__orb--2"></div>
+            <div class="auth-bg__grid"></div>
+        </div>
         <div class="app-shell auth-shell">
-            <div class="auth-card">
-                <a href="{{ route('home') }}" class="auth-brand">Secure Pass</a>
+            <div class="auth-card reveal">
+                <a href="{{ route('home') }}" class="auth-brand">
+                    <span class="auth-brand__mark"></span>
+                    Secure Pass
+                </a>
                 <h1 class="auth-title">@yield('heading')</h1>
                 <p class="auth-support">@yield('support')</p>
 
                 @if (session('status'))
-                    <div class="form-status mb-4">{{ session('status') }}</div>
+                    <div class="form-status form-status--success mb-4">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        {{ session('status') }}
+                    </div>
                 @endif
 
                 @yield('content')

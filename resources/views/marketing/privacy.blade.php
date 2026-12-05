@@ -4,9 +4,15 @@
 @section('meta_description', 'How Secure Pass collects, uses, and shares personal data for estate access control in Nigeria.')
 
 @section('content')
-    <section class="page-hero">
+    <section class="page-hero page-hero--legal">
+        <div class="page-hero__bg" aria-hidden="true">
+            <div class="page-hero__orb page-hero__orb--1"></div>
+        </div>
         <div class="page-hero__inner reveal">
-            <p class="section-kicker">Legal</p>
+            <div class="page-hero__badge">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+                Legal
+            </div>
             <h1 class="page-hero__title">Privacy Policy</h1>
             <p class="page-hero__support">Last updated {{ $updatedAt }}. Operator: {{ config('app.legal_name') }}.</p>
         </div>
@@ -57,7 +63,7 @@
             </ul>
             <p>
                 We rely on: performing a contract with the estate; legitimate interests in running a secure gate product;
-                and consent where you tick a box (for example, this website’s access-request form).
+                and consent where you tick a box (for example, this website's access-request form).
             </p>
 
             <h2>Processors and third parties</h2>
@@ -82,7 +88,7 @@
                 Access requests, passes, payments, and audit events are kept while the estate subscription is active
                 and for a reasonable period afterward so estates can resolve disputes and meet their own record-keeping
                 needs. You can ask us to delete or correct your account data using the email above. Visitor pass records
-                may be retained as part of the estate’s gate log.
+                may be retained as part of the estate's gate log.
             </p>
 
             <h2>Your rights (NDPA)</h2>

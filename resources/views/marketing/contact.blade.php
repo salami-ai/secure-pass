@@ -4,10 +4,17 @@
 @section('meta_description', 'Request Secure Pass access for your gated estate. We review your request, create your workspace, and invite your estate admin.')
 
 @section('content')
-    <section class="page-hero">
+    <section class="page-hero page-hero--features">
+        <div class="page-hero__bg" aria-hidden="true">
+            <div class="page-hero__orb page-hero__orb--1"></div>
+            <div class="page-hero__orb page-hero__orb--2"></div>
+        </div>
         <div class="page-hero__inner reveal">
-            <p class="section-kicker">Request access</p>
-            <h1 class="page-hero__title">Tell us about your estate.</h1>
+            <div class="page-hero__badge">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
+                Get Started
+            </div>
+            <h1 class="page-hero__title">Tell us about <span class="text-gradient">your estate.</span></h1>
             <p class="page-hero__support">
                 Submit your estate details. Our platform team reviews each request, then creates your workspace and invites you as estate admin.
             </p>
@@ -21,11 +28,17 @@
                 <input type="hidden" name="source" value="{{ request('plan') ? 'pricing' : 'contact' }}">
 
                 @if (session('status'))
-                    <div class="form-status">{{ session('status') }}</div>
+                    <div class="form-status form-status--success">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        {{ session('status') }}
+                    </div>
                 @endif
 
                 @if (session('error'))
-                    <div class="mb-2 rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-100">{{ session('error') }}</div>
+                    <div class="form-status form-status--error">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        {{ session('error') }}
+                    </div>
                 @endif
 
                 <p class="form-required-note" style="grid-column: 1 / -1;">Required fields are marked with <span class="field-label--required"></span></p>
@@ -95,7 +108,7 @@
 
                 <label class="auth-check" style="grid-column: 1 / -1; align-self: end;">
                     <input type="checkbox" name="wants_sms_addon" value="1" @checked(old('wants_sms_addon'))>
-                    <span>I’m interested in the optional SMS add-on</span>
+                    <span>I'm interested in the optional SMS add-on</span>
                 </label>
 
                 <label class="auth-check" style="grid-column: 1 / -1;">
@@ -115,18 +128,39 @@
                     @error('message') <em>{{ $message }}</em> @enderror
                 </label>
 
-                <button type="submit" class="btn-primary contact-form__submit">Submit access request</button>
+                <button type="submit" class="btn-primary btn-glow contact-form__submit">
+                    Submit access request
+                    <svg class="btn-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3"/></svg>
+                </button>
             </form>
 
             <aside class="contact-aside reveal">
+                <div class="contact-aside__icon">
+                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                </div>
                 <h2>What happens next</h2>
                 <ol>
-                    <li>You get an email confirming we received the request.</li>
-                    <li>Secure Pass reviews your estate size and gate setup.</li>
-                    <li>On approval, we create your estate and invite you as estate admin.</li>
-                    <li>You set a password, then a short setup walkthrough covers gates, team invites, and billing.</li>
+                    <li>
+                        <strong>Confirmation</strong>
+                        <span>You get an email confirming we received the request.</span>
+                    </li>
+                    <li>
+                        <strong>Review</strong>
+                        <span>Secure Pass reviews your estate size and gate setup.</span>
+                    </li>
+                    <li>
+                        <strong>Workspace creation</strong>
+                        <span>On approval, we create your estate and invite you as estate admin.</span>
+                    </li>
+                    <li>
+                        <strong>Setup</strong>
+                        <span>You set a password, then a short walkthrough covers gates, team invites, and billing.</span>
+                    </li>
                 </ol>
-                <a href="{{ route('demo') }}" class="btn-secondary">Preview the ops demo</a>
+                <a href="{{ route('demo') }}" class="btn-secondary">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    Preview the ops demo
+                </a>
             </aside>
         </div>
     </section>
