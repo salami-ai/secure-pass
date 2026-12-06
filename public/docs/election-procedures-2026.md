@@ -20,7 +20,7 @@ colorlinks: true
 
 | Date | Activity |
 |:-----|:---------|
-| Sat, Dec 5 – Wed, Dec 9 | Nomination period (5 days) |
+| Sun, Dec 6 – Wed, Dec 9 | Nomination period (4 days) |
 | Wed, Dec 9, 11:59 PM | Nominations close |
 | Thu, Dec 10 | Screening of nominees; final candidate list published |
 | Fri, Dec 11 | Campaigning day (candidates may address the platform) |

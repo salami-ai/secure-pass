@@ -146,7 +146,7 @@
                 <h4>Election Timeline</h4>
                 <ul class="nomination-timeline">
                     <li class="nomination-timeline__item nomination-timeline__item--active">
-                        <span class="nomination-timeline__date">Dec 5–9</span>
+                        <span class="nomination-timeline__date">Dec 6–9</span>
                         <span class="nomination-timeline__label">Nominations Open</span>
                     </li>
                     <li class="nomination-timeline__item">
