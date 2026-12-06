@@ -71,9 +71,22 @@ class NominationController extends Controller
     private function resolveEstate(Request $request): Estate
     {
         $slug = $request->route('estate') ?? $request->query('estate');
-        
+
         if ($slug) {
-            $estate = Estate::where('slug', $slug)->firstOrFail();
+            $estate = Estate::where('slug', $slug)->first();
+
+            // The live Perpetual Help Estate row was renamed in place and still
+            // uses the seeded slug maple-grove-estate. The published nomination
+            // URL uses perpetual-help-estate, so accept that slug as an alias.
+            if ($estate === null && $slug === 'perpetual-help-estate') {
+                $estate = Estate::query()
+                    ->where('name', 'Perpetual Help Estate')
+                    ->orderByDesc('elections_enabled')
+                    ->orderBy('id')
+                    ->first();
+            }
+
+            abort_if($estate === null, 404);
         } else {
             $estate = Estate::where('elections_enabled', true)->firstOrFail();
         }
