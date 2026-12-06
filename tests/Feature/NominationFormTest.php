@@ -18,7 +18,9 @@ class NominationFormTest extends TestCase
         $this->get('/nominate/perpetual-help-estate')
             ->assertOk()
             ->assertSee('Perpetual Help Estate')
-            ->assertSee('EXCO Election Nomination');
+            ->assertSee('EXCO Election Nomination')
+            ->assertSee('Election timeline')
+            ->assertSee('Submit nomination');
 
         $this->get('/nominate/maple-grove-estate')
             ->assertOk()

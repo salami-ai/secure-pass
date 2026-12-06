@@ -6,178 +6,151 @@
 @section('content')
 <section class="page-hero page-hero--features">
     <div class="page-hero__bg" aria-hidden="true">
-        <div class="hero__orb hero__orb--1"></div>
-        <div class="hero__orb hero__orb--2"></div>
+        <div class="page-hero__orb page-hero__orb--1"></div>
+        <div class="page-hero__orb page-hero__orb--2"></div>
     </div>
-    <div class="page-hero__content">
-        <span class="section-kicker">{{ $estate->name }}</span>
-        <h1 class="page-hero__title">EXCO Election Nomination</h1>
-        <p class="page-hero__subtitle">Submit your nomination for the December 2026 election</p>
+    <div class="page-hero__inner">
+        <div class="page-hero__badge">{{ $estate->name }}</div>
+        <h1 class="page-hero__title">EXCO election <span class="text-gradient">nomination.</span></h1>
+        <p class="page-hero__support">Submit a nominee, a proposer, and a seconder for the December 2026 election. Nominations close at 11:59 PM on December 9.</p>
     </div>
 </section>
 
 <section class="marketing-section">
-    <div class="nomination-form-container">
-        <div class="nomination-form-card">
+    <div class="contact-layout">
+        <form method="POST" action="{{ route('nominations.store', ['estate' => $estate->slug]) }}" class="contact-form reveal">
+            @csrf
+
             @if ($errors->any())
-                <div class="form-status form-status--error mb-4">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>
-                    </svg>
-                    <span>Please correct the errors below.</span>
+                <div class="form-status form-status--error">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    Please correct the errors below.
                 </div>
             @endif
 
-            <form method="POST" action="{{ route('nominations.store', ['estate' => $estate->slug]) }}" class="nomination-form">
-                @csrf
+            <p class="form-required-note contact-form__full">Required fields are marked with <span class="field-label--required"></span></p>
 
-                <div class="form-section">
-                    <h3 class="form-section__title">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
-                            <circle cx="12" cy="7" r="4"/>
-                        </svg>
-                        Nominee Details
-                    </h3>
-                    
-                    <div class="form-grid">
-                        <label class="form-field">
-                            <span class="form-label">Full Name <em>*</em></span>
-                            <input type="text" name="nominee_name" value="{{ old('nominee_name') }}" required placeholder="Enter nominee's full name">
-                            @error('nominee_name') <em class="form-error">{{ $message }}</em> @enderror
-                        </label>
-
-                        <label class="form-field">
-                            <span class="form-label">House/Flat Number <em>*</em></span>
-                            <input type="text" name="nominee_unit" value="{{ old('nominee_unit') }}" required placeholder="e.g., Block A, Flat 5">
-                            @error('nominee_unit') <em class="form-error">{{ $message }}</em> @enderror
-                        </label>
-
-                        <label class="form-field">
-                            <span class="form-label">Phone or Email <em>*</em></span>
-                            <input type="text" name="nominee_contact" value="{{ old('nominee_contact') }}" required placeholder="Phone number or email">
-                            @error('nominee_contact') <em class="form-error">{{ $message }}</em> @enderror
-                        </label>
-
-                        <label class="form-field">
-                            <span class="form-label">Position <em>*</em></span>
-                            <select name="position" required>
-                                <option value="">Select position...</option>
-                                @foreach ($positions as $key => $label)
-                                    <option value="{{ $key }}" @selected(old('position') === $key)>{{ $label }}</option>
-                                @endforeach
-                            </select>
-                            @error('position') <em class="form-error">{{ $message }}</em> @enderror
-                        </label>
-                    </div>
-                </div>
-
-                <div class="form-section">
-                    <h3 class="form-section__title">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
-                            <circle cx="9" cy="7" r="4"/>
-                            <path d="M23 21v-2a4 4 0 0 0-3-3.87"/>
-                            <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-                        </svg>
-                        Proposer & Seconder
-                    </h3>
-
-                    <div class="form-grid form-grid--2col">
-                        <label class="form-field">
-                            <span class="form-label">Proposer's Name <em>*</em></span>
-                            <input type="text" name="proposer_name" value="{{ old('proposer_name') }}" required placeholder="Full name of proposer">
-                            @error('proposer_name') <em class="form-error">{{ $message }}</em> @enderror
-                        </label>
-
-                        <label class="form-field">
-                            <span class="form-label">Proposer's House/Flat <em>*</em></span>
-                            <input type="text" name="proposer_unit" value="{{ old('proposer_unit') }}" required placeholder="e.g., Block B, Flat 3">
-                            @error('proposer_unit') <em class="form-error">{{ $message }}</em> @enderror
-                        </label>
-
-                        <label class="form-field">
-                            <span class="form-label">Seconder's Name <em>*</em></span>
-                            <input type="text" name="seconder_name" value="{{ old('seconder_name') }}" required placeholder="Full name of seconder">
-                            @error('seconder_name') <em class="form-error">{{ $message }}</em> @enderror
-                        </label>
-
-                        <label class="form-field">
-                            <span class="form-label">Seconder's House/Flat <em>*</em></span>
-                            <input type="text" name="seconder_unit" value="{{ old('seconder_unit') }}" required placeholder="e.g., Block C, Flat 1">
-                            @error('seconder_unit') <em class="form-error">{{ $message }}</em> @enderror
-                        </label>
-                    </div>
-                </div>
-
-                <div class="form-section">
-                    <h3 class="form-section__title">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                            <polyline points="14 2 14 8 20 8"/>
-                            <line x1="16" y1="13" x2="8" y2="13"/>
-                            <line x1="16" y1="17" x2="8" y2="17"/>
-                        </svg>
-                        Manifesto (Optional)
-                    </h3>
-
-                    <label class="form-field">
-                        <span class="form-label">Brief Statement or Manifesto</span>
-                        <textarea name="manifesto" rows="5" placeholder="Share the nominee's vision, goals, or what they plan to accomplish if elected...">{{ old('manifesto') }}</textarea>
-                        <span class="form-hint">Maximum 2000 characters</span>
-                        @error('manifesto') <em class="form-error">{{ $message }}</em> @enderror
-                    </label>
-                </div>
-
-                <div class="form-actions">
-                    <button type="submit" class="btn-primary btn-primary--glow">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
-                            <polyline points="22 4 12 14.01 9 11.01"/>
-                        </svg>
-                        Submit Nomination
-                    </button>
-                </div>
-            </form>
-        </div>
-
-        <aside class="nomination-aside">
-            <div class="nomination-aside__card">
-                <h4>Election Timeline</h4>
-                <ul class="nomination-timeline">
-                    <li class="nomination-timeline__item nomination-timeline__item--active">
-                        <span class="nomination-timeline__date">Dec 5–9</span>
-                        <span class="nomination-timeline__label">Nominations Open</span>
-                    </li>
-                    <li class="nomination-timeline__item">
-                        <span class="nomination-timeline__date">Dec 10</span>
-                        <span class="nomination-timeline__label">Screening</span>
-                    </li>
-                    <li class="nomination-timeline__item">
-                        <span class="nomination-timeline__date">Dec 11</span>
-                        <span class="nomination-timeline__label">Campaigning</span>
-                    </li>
-                    <li class="nomination-timeline__item">
-                        <span class="nomination-timeline__date">Dec 12</span>
-                        <span class="nomination-timeline__label">Voting Day</span>
-                    </li>
-                </ul>
+            <div class="contact-form__full">
+                <p class="section-kicker" style="margin:0">Nominee</p>
+                <h2 class="section-heading" style="margin:0.2rem 0 0">Who is being nominated</h2>
             </div>
 
-            <div class="nomination-aside__card">
-                <h4>Eligibility Requirements</h4>
-                <ul class="nomination-requirements">
-                    <li>Must be a registered resident</li>
-                    <li>Must have resided for at least 6 months</li>
-                    <li>Must be nominated and seconded</li>
-                    <li>One post per person</li>
-                </ul>
+            <label>
+                <span class="field-label--required">Full name</span>
+                <input type="text" name="nominee_name" value="{{ old('nominee_name') }}" required placeholder="Nominee's full name" autocomplete="name">
+                @error('nominee_name') <em>{{ $message }}</em> @enderror
+            </label>
+
+            <label>
+                <span class="field-label--required">House / flat number</span>
+                <input type="text" name="nominee_unit" value="{{ old('nominee_unit') }}" required placeholder="e.g. Block A, Flat 5">
+                @error('nominee_unit') <em>{{ $message }}</em> @enderror
+            </label>
+
+            <label>
+                <span class="field-label--required">Phone or email</span>
+                <input type="text" name="nominee_contact" value="{{ old('nominee_contact') }}" required placeholder="Phone number or email" autocomplete="tel">
+                @error('nominee_contact') <em>{{ $message }}</em> @enderror
+            </label>
+
+            <label>
+                <span class="field-label--required">Position</span>
+                <select name="position" required>
+                    <option value="">Select a position</option>
+                    @foreach ($positions as $key => $label)
+                        <option value="{{ $key }}" @selected(old('position') === $key)>{{ $label }}</option>
+                    @endforeach
+                </select>
+                @error('position') <em>{{ $message }}</em> @enderror
+            </label>
+
+            <div class="contact-form__full">
+                <p class="section-kicker" style="margin:0.85rem 0 0">Proposer and seconder</p>
+                <h2 class="section-heading" style="margin:0.2rem 0 0">Who is supporting this nomination</h2>
             </div>
 
-            <div class="nomination-aside__card">
-                <h4>Need Help?</h4>
-                <p>Contact the Electoral Umpire:<br><strong>Pastor Akeem Salami</strong></p>
+            <label>
+                <span class="field-label--required">Proposer's name</span>
+                <input type="text" name="proposer_name" value="{{ old('proposer_name') }}" required placeholder="Full name of the proposer">
+                @error('proposer_name') <em>{{ $message }}</em> @enderror
+            </label>
+
+            <label>
+                <span class="field-label--required">Proposer's house / flat</span>
+                <input type="text" name="proposer_unit" value="{{ old('proposer_unit') }}" required placeholder="e.g. Block B, Flat 3">
+                @error('proposer_unit') <em>{{ $message }}</em> @enderror
+            </label>
+
+            <label>
+                <span class="field-label--required">Seconder's name</span>
+                <input type="text" name="seconder_name" value="{{ old('seconder_name') }}" required placeholder="Full name of the seconder">
+                @error('seconder_name') <em>{{ $message }}</em> @enderror
+            </label>
+
+            <label>
+                <span class="field-label--required">Seconder's house / flat</span>
+                <input type="text" name="seconder_unit" value="{{ old('seconder_unit') }}" required placeholder="e.g. Block C, Flat 1">
+                @error('seconder_unit') <em>{{ $message }}</em> @enderror
+            </label>
+
+            <label class="contact-form__full">
+                <span>Brief statement or manifesto</span>
+                <textarea name="manifesto" rows="5" placeholder="Optional. The nominee's goals, in their own words. Maximum 2000 characters.">{{ old('manifesto') }}</textarea>
+                @error('manifesto') <em>{{ $message }}</em> @enderror
+            </label>
+
+            <button type="submit" class="btn-primary btn-glow btn-lg contact-form__submit">
+                Submit nomination
+                <svg class="btn-icon" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+            </button>
+        </form>
+
+        <aside class="contact-aside reveal">
+            <div class="contact-aside__icon">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
             </div>
+            <h2>Election timeline</h2>
+            <ol>
+                <li>
+                    <strong>Dec 5–9 · Nominations</strong>
+                    <span>This form is open through 11:59 PM on December 9.</span>
+                </li>
+                <li>
+                    <strong>Dec 10 · Screening</strong>
+                    <span>Nominees are screened and the final candidate list is published.</span>
+                </li>
+                <li>
+                    <strong>Dec 11 · Campaigning</strong>
+                    <span>Approved candidates may address the estate platform.</span>
+                </li>
+                <li>
+                    <strong>Dec 12 · Voting</strong>
+                    <span>Online voting is open 8:00 AM – 6:00 PM. Results at 7:00 PM.</span>
+                </li>
+            </ol>
+
+            <p class="section-kicker" style="margin:1.75rem 0 0.35rem">Eligibility</p>
+            <ol>
+                <li>
+                    <strong>Registered resident</strong>
+                    <span>A tenant or landlord on the estate platform.</span>
+                </li>
+                <li>
+                    <strong>Six months in the estate</strong>
+                    <span>The nominee must have lived here for at least 6 months.</span>
+                </li>
+                <li>
+                    <strong>Nominated and seconded</strong>
+                    <span>Self-nomination is allowed, and still needs a seconder.</span>
+                </li>
+                <li>
+                    <strong>One post per person</strong>
+                    <span>A resident may be nominated for one position only.</span>
+                </li>
+            </ol>
+
+            <p class="section-kicker" style="margin:1.75rem 0 0.35rem">Need help?</p>
+            <p style="margin:0;color:var(--sp-body);line-height:1.6">Contact the Electoral Umpire, <strong style="color:var(--sp-ink)">Pastor Akeem Salami</strong>.</p>
         </aside>
     </div>
 </section>
