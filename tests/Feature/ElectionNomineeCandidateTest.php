@@ -70,6 +70,47 @@ class ElectionNomineeCandidateTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_adding_a_nominee_who_is_already_a_candidate_returns_to_the_form(): void
+    {
+        $this->seed();
+
+        $oak = Estate::query()->findOrFail(1);
+        $oakAdmin = User::query()->where('email', 'ops@oakviewsecurepass.app')->firstOrFail();
+
+        $election = Election::create([
+            'estate_id' => $oak->id,
+            'title' => 'Nominee ballot',
+            'starts_at' => now()->addDay(),
+            'ends_at' => now()->addDays(2),
+            'status' => 'draft',
+        ]);
+        $position = $election->positions()->create(['title' => 'Publicity Secretary', 'sort_order' => 0]);
+        $nomination = $this->nomination($oak, 'Kingley Asha', 'publicity_secretary', 'accepted');
+
+        $this->actingAs($oakAdmin)
+            ->post(route('app.elections.candidates.store', $election), [
+                'nomination_id' => $nomination->id,
+            ])
+            ->assertRedirect();
+
+        $message = 'Kingley Asha is already a candidate for Publicity Secretary.';
+
+        $this->actingAs($oakAdmin)
+            ->from(route('app.elections.show', $election))
+            ->post(route('app.elections.candidates.store', $election), [
+                'nomination_id' => $nomination->id,
+            ])
+            ->assertRedirect(route('app.elections.show', $election))
+            ->assertSessionHas('error', $message);
+
+        $this->actingAs($oakAdmin)
+            ->get(route('app.elections.show', $election))
+            ->assertOk()
+            ->assertSee($message);
+
+        $this->assertSame(1, $position->candidates()->count());
+    }
+
     private function nomination(Estate $estate, string $name, string $position, string $status, ?string $manifesto = null): ElectionNomination
     {
         return ElectionNomination::create([

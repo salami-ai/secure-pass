@@ -193,7 +193,13 @@ class ElectionController extends Controller
         $alreadyAdded = $position->candidates()
             ->whereRaw('LOWER(name) = ?', [strtolower($nomination->nominee_name)])
             ->exists();
-        abort_if($alreadyAdded, 422, $nomination->nominee_name.' is already a candidate for '.$position->title.'.');
+
+        if ($alreadyAdded) {
+            return back()->with(
+                'error',
+                $nomination->nominee_name.' is already a candidate for '.$position->title.'.'
+            );
+        }
 
         $position->candidates()->create([
             'name' => $nomination->nominee_name,
