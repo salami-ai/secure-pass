@@ -80,7 +80,12 @@ class ElectionController extends Controller
     {
         $this->authorizeElection($request, $election);
         $election->closeIfElapsed();
-        $election->load(['positions.candidates.votes', 'positions.votes']);
+        $election->load([
+            'positions.candidates.votes',
+            'positions.candidates.ballots',
+            'positions.votes',
+            'positions.ballots',
+        ]);
 
         $residents = User::query()
             ->where('estate_id', $election->estate_id)
@@ -100,17 +105,24 @@ class ElectionController extends Controller
                 'position' => $position,
                 'totals' => $position->candidates->map(fn (ElectionCandidate $candidate) => [
                     'candidate' => $candidate,
-                    'votes' => $candidate->votes->count(),
+                    'votes' => $candidate->votes->count() + $candidate->ballots->count(),
                 ])->sortByDesc('votes')->values(),
-                'ballots' => $position->votes->count(),
+                'ballots' => $position->votes->count() + $position->ballots->count(),
             ];
         });
+
+        $voters = $election->voters()->orderBy('email')->paginate(25, ['*'], 'voters_page')->withQueryString();
+        $voteUrl = $election->public_vote_enabled && $election->public_vote_token
+            ? route('elections.public.show', ['token' => $election->public_vote_token])
+            : null;
 
         return view('app.elections.show', [
             'election' => $election,
             'residents' => $residents,
             'nominations' => $nominations,
             'results' => $results,
+            'voters' => $voters,
+            'voteUrl' => $voteUrl,
         ]);
     }
 

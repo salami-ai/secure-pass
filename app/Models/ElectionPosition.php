@@ -28,4 +28,9 @@ class ElectionPosition extends Model
     {
         return $this->hasMany(ElectionVote::class);
     }
+
+    public function ballots(): HasMany
+    {
+        return $this->hasMany(ElectionBallot::class);
+    }
 }

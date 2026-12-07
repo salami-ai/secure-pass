@@ -29,6 +29,82 @@
         </div>
     </div>
 
+    <section class="glass-card mb-6 p-5">
+        <h2 class="section-heading mb-3">Email voting link</h2>
+        <p class="text-sm text-slate-400">Only addresses on this election’s list can vote. The link works while voting is open and inside the start and end times. Residents signed in to Secure Pass can still use the existing ballot.</p>
+        @if ($voteUrl)
+            <p class="mt-3 break-all text-sm"><a href="{{ $voteUrl }}">{{ $voteUrl }}</a></p>
+        @else
+            <p class="mt-3 text-sm text-slate-300">No active voting link yet.</p>
+        @endif
+        <div class="admin-actions mt-4">
+            <form method="POST" action="{{ route('app.elections.vote-link', $election) }}">
+                @csrf
+                <input type="hidden" name="action" value="generate">
+                <button type="submit" class="btn-primary">{{ $election->public_vote_token ? 'Regenerate link' : 'Create link' }}</button>
+            </form>
+            @if ($election->public_vote_token && ! $election->public_vote_enabled)
+                <form method="POST" action="{{ route('app.elections.vote-link', $election) }}">
+                    @csrf
+                    <input type="hidden" name="action" value="enable">
+                    <button type="submit" class="btn-secondary">Enable link</button>
+                </form>
+            @endif
+            @if ($election->public_vote_enabled)
+                <form method="POST" action="{{ route('app.elections.vote-link', $election) }}">
+                    @csrf
+                    <input type="hidden" name="action" value="disable">
+                    <button type="submit" class="btn-secondary">Disable link</button>
+                </form>
+            @endif
+        </div>
+
+        <form method="POST" action="{{ route('app.elections.voters.store', $election) }}" enctype="multipart/form-data" class="contact-form mt-6">
+            @csrf
+            <label class="contact-form__full">
+                <span>Voter emails</span>
+                <textarea name="emails" rows="4" placeholder="one@example.com&#10;two@example.com"></textarea>
+            </label>
+            <label>
+                <span>Or upload a CSV</span>
+                <input type="file" name="voters_file" accept=".csv,.txt,text/csv,text/plain">
+            </label>
+            <div class="admin-filters__actions">
+                <button type="submit" class="btn-primary">Save voter list</button>
+            </div>
+        </form>
+
+        <div class="admin-table-wrap mt-6">
+            <table class="admin-table">
+                <thead>
+                    <tr>
+                        <th>Email</th>
+                        <th>Voted</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($voters as $voter)
+                        <tr>
+                            <td>{{ $voter->email }}</td>
+                            <td>{{ $voter->voted_at ? $voter->voted_at->format('M j, g:i A') : 'Not yet' }}</td>
+                            <td>
+                                <form method="POST" action="{{ route('app.elections.voters.destroy', [$election, $voter]) }}">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="btn-secondary">Remove</button>
+                                </form>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="3">No voter emails yet.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        <div class="mt-4">{{ $voters->links() }}</div>
+    </section>
+
     @if ($election->isDraft())
         <section class="glass-card mb-6 p-5">
             <h2 class="section-heading mb-4">Add candidate</h2>

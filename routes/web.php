@@ -30,6 +30,8 @@ use App\Http\Controllers\Resident\SecurityFeeController as ResidentSecurityFeeCo
 use App\Http\Controllers\Resident\VisitorPassController as ResidentVisitorPassController;
 use App\Http\Controllers\NominationController;
 use App\Http\Controllers\App\NominationController as AppNominationController;
+use App\Http\Controllers\App\ElectionVoterController;
+use App\Http\Controllers\PublicElectionVoteController;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
 
@@ -95,6 +97,19 @@ Route::post('/contact', [MarketingController::class, 'submitContact'])->name('co
 Route::get('/terms', [MarketingController::class, 'terms'])->name('terms');
 Route::get('/privacy', [MarketingController::class, 'privacy'])->name('privacy');
 Route::get('/demo', DemoController::class)->name('demo');
+
+Route::get('/vote/{token}', [PublicElectionVoteController::class, 'show'])
+    ->where('token', '[A-Za-z0-9]{32,80}')
+    ->name('elections.public.show');
+Route::post('/vote/{token}/email', [PublicElectionVoteController::class, 'requestCode'])
+    ->where('token', '[A-Za-z0-9]{32,80}')
+    ->name('elections.public.email');
+Route::post('/vote/{token}/verify', [PublicElectionVoteController::class, 'verify'])
+    ->where('token', '[A-Za-z0-9]{32,80}')
+    ->name('elections.public.verify');
+Route::post('/vote/{token}/cast', [PublicElectionVoteController::class, 'cast'])
+    ->where('token', '[A-Za-z0-9]{32,80}')
+    ->name('elections.public.cast');
 
 Route::get('/nominate/{estate?}', [NominationController::class, 'create'])->name('nominations.create');
 Route::post('/nominate/{estate}', [NominationController::class, 'store'])->name('nominations.store');
@@ -168,6 +183,9 @@ Route::middleware('auth')->prefix('app')->name('app.')->group(function () {
             Route::post('/elections/{election}/open', [ElectionController::class, 'open'])->name('elections.open');
             Route::post('/elections/{election}/close', [ElectionController::class, 'close'])->name('elections.close');
             Route::post('/elections/{election}/candidates', [ElectionController::class, 'storeCandidate'])->name('elections.candidates.store');
+            Route::post('/elections/{election}/vote-link', [ElectionVoterController::class, 'updateLink'])->name('elections.vote-link');
+            Route::post('/elections/{election}/voters', [ElectionVoterController::class, 'store'])->name('elections.voters.store');
+            Route::delete('/elections/{election}/voters/{voter}', [ElectionVoterController::class, 'destroy'])->name('elections.voters.destroy');
 
             Route::get('/nominations', [AppNominationController::class, 'index'])->name('nominations.index');
             Route::get('/nominations/{nomination}', [AppNominationController::class, 'show'])->name('nominations.show');
