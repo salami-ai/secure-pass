@@ -54,6 +54,39 @@ Route::get('/run-migrations-5cf0f5e8be1330ad19b9fe6ef5e35ab24cc9e262cac63fdf', f
     }
 })->withoutMiddleware('web');
 
+// TEMPORARY: one-time shared-hosting cache clear. Delete this route after it succeeds.
+Route::get('/clear-cache-aca4a822668bea77a7f9299a9e7a1a5f1a00c282c8d4dc3b', function () {
+    try {
+        $lines = [];
+
+        foreach (['cache:clear', 'config:clear'] as $command) {
+            $exitCode = Artisan::call($command);
+            $output = trim(Artisan::output());
+            $lines[] = '$ '.$command."\n".$output;
+
+            if ($exitCode !== 0) {
+                return response(
+                    "Command failed: {$command} (exit {$exitCode}).\n\n".implode("\n\n", $lines)."\n",
+                    500,
+                    ['Content-Type' => 'text/plain; charset=UTF-8']
+                );
+            }
+        }
+
+        return response(
+            "Cache and config cleared.\n\n".implode("\n\n", $lines)."\n\nDelete this route from routes/web.php now.\n",
+            200,
+            ['Content-Type' => 'text/plain; charset=UTF-8']
+        );
+    } catch (Throwable $e) {
+        return response(
+            "Cache clear failed: ".$e::class.": ".$e->getMessage()."\n",
+            500,
+            ['Content-Type' => 'text/plain; charset=UTF-8']
+        );
+    }
+})->withoutMiddleware('web');
+
 Route::get('/', [MarketingController::class, 'home'])->name('home');
 Route::get('/features', [MarketingController::class, 'features'])->name('features');
 Route::get('/pricing', [MarketingController::class, 'pricing'])->name('pricing');
