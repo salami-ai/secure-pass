@@ -104,7 +104,7 @@ class UserController extends Controller
         return view('app.users.edit', [
             'managedUser' => $user,
             'estates' => $this->availableEstates($actor),
-            'roles' => $this->availableRoles($actor),
+            'roles' => $this->availableRoles($actor, $user),
         ]);
     }
 
@@ -140,7 +140,7 @@ class UserController extends Controller
 
     private function validated(Request $request, User $actor, ?User $managed = null): array
     {
-        $roles = $this->availableRoles($actor);
+        $roles = $this->availableRoles($actor, $managed);
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
@@ -187,11 +187,23 @@ class UserController extends Controller
             ->get(['id', 'name']);
     }
 
-    private function availableRoles(User $actor): array
+    private function availableRoles(User $actor, ?User $managed = null): array
     {
-        return $actor->isPlatformAdmin()
-            ? ['platform_admin', 'estate_admin', 'guard', 'resident']
-            : ['guard', 'resident'];
+        if ($actor->isPlatformAdmin()) {
+            return ['platform_admin', 'estate_admin', 'guard', 'resident'];
+        }
+
+        $roles = ['guard', 'resident'];
+
+        if (
+            $managed?->isEstateAdmin()
+            && $managed->estate_id !== null
+            && (int) $managed->estate_id === (int) $actor->estate_id
+        ) {
+            array_unshift($roles, 'estate_admin');
+        }
+
+        return $roles;
     }
 
     private function filterableRoles(User $actor): array
@@ -227,8 +239,8 @@ class UserController extends Controller
 
         abort_unless(
             $actor->isEstateAdmin()
-                && $actor->estate_id === $managed->estate_id
-                && in_array($managed->role, ['guard', 'resident'], true),
+                && $managed->estate_id !== null
+                && (int) $actor->estate_id === (int) $managed->estate_id,
             403
         );
     }
