@@ -154,15 +154,23 @@ class EstateController extends Controller
 
     private function authorizeEstateAccess(Request $request, Estate $estate): void
     {
-        $user = $request->user();
-        abort_unless($user && ($user->isPlatformAdmin() || $user->estate_id === $estate->id), 403);
+        $this->authorizeEstateManage($request, $estate);
     }
 
     private function authorizeEstateManage(Request $request, Estate $estate): void
     {
         $user = $request->user();
+
+        abort_unless($user, 403);
+
+        if ($user->isPlatformAdmin()) {
+            return;
+        }
+
         abort_unless(
-            $user && ($user->isPlatformAdmin() || ($user->isEstateAdmin() && $user->estate_id === $estate->id)),
+            $user->isEstateAdmin()
+                && $user->estate_id !== null
+                && (int) $user->estate_id === (int) $estate->id,
             403
         );
     }
