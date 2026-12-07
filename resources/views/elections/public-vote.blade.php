@@ -47,6 +47,11 @@
                 @enderror
                 <button type="submit" class="btn-primary">Email me a code</button>
             </form>
+        @elseif ($step === 'voted')
+            <div class="contact-form">
+                <h2 class="section-heading">You have already voted.</h2>
+                <p>This ballot is final. It cannot be viewed or changed from this link.</p>
+            </div>
         @elseif ($step === 'code')
             <form method="POST" action="{{ route('elections.public.verify', ['token' => $election->public_vote_token]) }}" class="contact-form">
                 @csrf
@@ -67,7 +72,8 @@
             <form method="POST" action="{{ route('elections.public.cast', ['token' => $election->public_vote_token]) }}" class="contact-form">
                 @csrf
                 <h2 class="section-heading">Your ballot</h2>
-                <p>Choose one candidate for each position. You can change your vote until voting closes.</p>
+                <p class="form-status form-status--error">Once you submit this ballot, it cannot be changed.</p>
+                <p>Choose one candidate for each position.</p>
                 @foreach ($election->positions as $position)
                     <fieldset class="contact-form__full">
                         <legend class="section-heading">{{ $position->title }}</legend>
@@ -77,7 +83,7 @@
                                     type="radio"
                                     name="choices[{{ $position->id }}]"
                                     value="{{ $candidate->id }}"
-                                    @checked(old('choices.'.$position->id, $choices[$position->id] ?? null) == $candidate->id)
+                                    @checked(old('choices.'.$position->id) == $candidate->id)
                                     required
                                 >
                                 <span>
@@ -90,7 +96,14 @@
                         @endforeach
                     </fieldset>
                 @endforeach
-                <button type="submit" class="btn-primary">Cast ballot</button>
+                <label class="auth-check contact-form__full">
+                    <input type="checkbox" name="confirm" value="1" @checked(old('confirm')) required>
+                    <span>I understand that my vote is final and cannot be changed.</span>
+                </label>
+                @error('confirm')
+                    <p class="form-status form-status--error">{{ $message }}</p>
+                @enderror
+                <button type="submit" class="btn-primary">Submit final ballot</button>
             </form>
         @endif
     </div>

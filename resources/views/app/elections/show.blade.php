@@ -31,7 +31,7 @@
 
     <section class="glass-card mb-6 p-5">
         <h2 class="section-heading mb-3">Email voting link</h2>
-        <p class="text-sm text-slate-400">Only addresses on this election’s list can vote. The link works while voting is open and inside the start and end times. Residents signed in to Secure Pass can still use the existing ballot.</p>
+        <p class="text-sm text-slate-400">Only addresses on this election’s list can vote, and a submitted ballot cannot be changed. The link works while voting is open and inside the start and end times. Once a link exists, signed-in residents cannot vote from their account, and the results count only these email ballots.</p>
         @if ($voteUrl)
             <p class="mt-3 break-all text-sm"><a href="{{ $voteUrl }}">{{ $voteUrl }}</a></p>
         @else

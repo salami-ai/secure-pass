@@ -44,6 +44,13 @@ class ElectionController extends Controller
     public function vote(Request $request, Election $election): RedirectResponse
     {
         $user = $this->authorizeVoter($request, $election);
+
+        if ($election->usesEmailVoting()) {
+            return redirect()
+                ->route('resident.elections.show', $election)
+                ->with('error', 'This election uses an email voting link. Ask your estate admin for that temporary link.');
+        }
+
         abort_unless($election->isOpen(), 403, 'This election is not open for voting.');
 
         $election->load('positions.candidates');

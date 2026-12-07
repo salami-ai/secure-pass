@@ -100,14 +100,18 @@ class ElectionController extends Controller
             ->orderBy('nominee_name')
             ->get();
 
-        $results = $election->positions->map(function (ElectionPosition $position) {
+        $results = $election->positions->map(function (ElectionPosition $position) use ($election) {
             return [
                 'position' => $position,
                 'totals' => $position->candidates->map(fn (ElectionCandidate $candidate) => [
                     'candidate' => $candidate,
-                    'votes' => $candidate->votes->count() + $candidate->ballots->count(),
+                    'votes' => $election->usesEmailVoting()
+                        ? $candidate->ballots->count()
+                        : $candidate->votes->count() + $candidate->ballots->count(),
                 ])->sortByDesc('votes')->values(),
-                'ballots' => $position->votes->count() + $position->ballots->count(),
+                'ballots' => $election->usesEmailVoting()
+                    ? $position->ballots->count()
+                    : $position->votes->count() + $position->ballots->count(),
             ];
         });
 

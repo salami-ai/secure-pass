@@ -8,6 +8,7 @@ use App\Models\ElectionVoter;
 use App\Services\PublicElectionVoting;
 use App\Support\AuditLogger;
 use App\Support\ElectionBallotKey;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -29,18 +30,23 @@ class PublicElectionVoteController extends Controller
         $email = $this->verifiedEmail($election);
 
         if ($email) {
-            $election->load('positions.candidates');
-            $key = ElectionBallotKey::for($election, $email);
-            $choices = ElectionBallot::query()
-                ->where('election_id', $election->id)
-                ->where('voter_key', $key)
-                ->pluck('election_candidate_id', 'election_position_id');
+            $voter = $this->listedVoter($election, $email);
 
-            return view('elections.public-vote', [
-                'election' => $election,
-                'step' => 'ballot',
-                'choices' => $choices,
-            ]);
+            if (! $voter) {
+                session()->forget($this->verifiedKey($election));
+            } elseif ($this->alreadyVoted($election, $voter, $email)) {
+                return view('elections.public-vote', [
+                    'election' => $election,
+                    'step' => 'voted',
+                ]);
+            } else {
+                $election->load('positions.candidates');
+
+                return view('elections.public-vote', [
+                    'election' => $election,
+                    'step' => 'ballot',
+                ]);
+            }
         }
 
         $pending = session($this->pendingKey($election));
@@ -112,10 +118,7 @@ class PublicElectionVoteController extends Controller
             return redirect()->route('elections.public.show', ['token' => $token]);
         }
 
-        $voter = ElectionVoter::query()
-            ->where('election_id', $election->id)
-            ->where('email', $email)
-            ->first();
+        $voter = $this->listedVoter($election, $email);
 
         if (! $voter) {
             session()->forget($this->verifiedKey($election));
@@ -128,8 +131,11 @@ class PublicElectionVoteController extends Controller
         $election->load('positions.candidates');
         $positionIds = $election->positions->pluck('id')->all();
         $validated = $request->validate([
+            'confirm' => ['accepted'],
             'choices' => ['required', 'array'],
             'choices.*' => ['required', 'integer'],
+        ], [
+            'confirm.accepted' => 'Confirm that this ballot cannot be changed.',
         ]);
 
         foreach ($positionIds as $positionId) {
@@ -137,50 +143,55 @@ class PublicElectionVoteController extends Controller
         }
 
         $key = ElectionBallotKey::for($election, $email);
-        $existing = ElectionBallot::query()
-            ->where('election_id', $election->id)
-            ->where('voter_key', $key)
-            ->get()
-            ->keyBy('election_position_id');
+        $recorded = false;
 
-        $changed = false;
+        try {
+            $recorded = DB::transaction(function () use ($election, $validated, $key, $voter): bool {
+                $locked = ElectionVoter::query()->whereKey($voter->id)->lockForUpdate()->first();
 
-        DB::transaction(function () use ($election, $validated, $key, $existing, $voter, &$changed): void {
-            foreach ($election->positions as $position) {
-                $candidateId = (int) $validated['choices'][$position->id];
-                abort_unless(
-                    $position->candidates->contains('id', $candidateId),
-                    422,
-                    'Invalid candidate for '.$position->title.'.'
-                );
+                if (! $locked || $locked->voted_at !== null || $this->ballotExists($election, $key)) {
+                    if ($locked && $locked->voted_at === null && $this->ballotExists($election, $key)) {
+                        $locked->forceFill(['voted_at' => now()])->save();
+                    }
 
-                $previous = $existing->get($position->id);
-                if ($previous && (int) $previous->election_candidate_id !== $candidateId) {
-                    $changed = true;
+                    return false;
                 }
 
-                ElectionBallot::query()->updateOrCreate(
-                    [
-                        'election_position_id' => $position->id,
-                        'voter_key' => $key,
-                    ],
-                    [
-                        'election_id' => $election->id,
-                        'election_candidate_id' => $candidateId,
-                        'cast_at' => now(),
-                    ]
-                );
-            }
+                foreach ($election->positions as $position) {
+                    $candidateId = (int) $validated['choices'][$position->id];
+                    abort_unless(
+                        $position->candidates->contains('id', $candidateId),
+                        422,
+                        'Invalid candidate for '.$position->title.'.'
+                    );
 
-            if ($voter->voted_at === null) {
-                $voter->forceFill(['voted_at' => now()])->save();
-            }
-        });
+                    ElectionBallot::query()->create([
+                        'election_id' => $election->id,
+                        'election_position_id' => $position->id,
+                        'election_candidate_id' => $candidateId,
+                        'voter_key' => $key,
+                        'cast_at' => now(),
+                    ]);
+                }
+
+                $locked->forceFill(['voted_at' => now()])->save();
+
+                return true;
+            });
+        } catch (UniqueConstraintViolationException) {
+            $recorded = false;
+        }
+
+        if (! $recorded) {
+            return redirect()
+                ->route('elections.public.show', ['token' => $token])
+                ->with('vote_notice', 'You have already voted.');
+        }
 
         $audit->record(
             null,
-            $existing->isNotEmpty() && $changed ? 'election.vote_changed' : 'election.vote_cast',
-            $existing->isNotEmpty() && $changed ? 'A voter changed their ballot' : 'A voter cast a ballot',
+            'election.vote_cast',
+            'A voter cast a ballot',
             $election->estate_id,
             $election,
             [],
@@ -189,7 +200,7 @@ class PublicElectionVoteController extends Controller
 
         return redirect()
             ->route('elections.public.show', ['token' => $token])
-            ->with('vote_notice', $existing->isNotEmpty() ? 'Your ballot has been updated.' : 'Your ballot has been recorded.');
+            ->with('vote_notice', 'Your ballot has been recorded.');
     }
 
     private function election(string $token): Election
@@ -199,6 +210,27 @@ class PublicElectionVoteController extends Controller
             ->where('public_vote_token', $token)
             ->where('public_vote_enabled', true)
             ->firstOrFail();
+    }
+
+    private function listedVoter(Election $election, string $email): ?ElectionVoter
+    {
+        return ElectionVoter::query()
+            ->where('election_id', $election->id)
+            ->where('email', $email)
+            ->first();
+    }
+
+    private function alreadyVoted(Election $election, ElectionVoter $voter, string $email): bool
+    {
+        return $voter->voted_at !== null || $this->ballotExists($election, ElectionBallotKey::for($election, $email));
+    }
+
+    private function ballotExists(Election $election, string $key): bool
+    {
+        return ElectionBallot::query()
+            ->where('election_id', $election->id)
+            ->where('voter_key', $key)
+            ->exists();
     }
 
     private function verifiedEmail(Election $election): ?string

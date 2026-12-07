@@ -8,6 +8,7 @@ use App\Models\Election;
 use App\Models\ElectionBallot;
 use App\Models\ElectionCandidate;
 use App\Models\ElectionPosition;
+use App\Models\ElectionVote;
 use App\Models\ElectionVoter;
 use App\Models\ElectionVoterOtp;
 use App\Models\Estate;
@@ -66,7 +67,13 @@ class PublicElectionVoteTest extends TestCase
             'code' => $code,
         ])->assertRedirect(route('elections.public.show', $election->public_vote_token));
 
+        $this->get(route('elections.public.show', $election->public_vote_token))
+            ->assertOk()
+            ->assertSee('Once you submit this ballot, it cannot be changed.')
+            ->assertSee('I understand that my vote is final and cannot be changed.');
+
         $this->post(route('elections.public.cast', $election->public_vote_token), [
+            'confirm' => '1',
             'choices' => [$position->id => $candidate->id],
         ])->assertRedirect()
             ->assertSessionHas('vote_notice', 'Your ballot has been recorded.');
@@ -169,7 +176,7 @@ class PublicElectionVoteTest extends TestCase
         $this->assertSame('closed', $election->fresh()->status);
     }
 
-    public function test_voter_can_change_a_ballot_until_voting_closes(): void
+    public function test_a_submitted_ballot_is_final(): void
     {
         [$election, $position, $first] = $this->ballot();
         $second = ElectionCandidate::create([
@@ -181,21 +188,116 @@ class PublicElectionVoteTest extends TestCase
             'email' => 'voter@example.com',
         ]);
 
-        $this->signInAndCast($election, $position, $first);
+        $this->post(route('elections.public.email', $election->public_vote_token), [
+            'email' => 'voter@example.com',
+        ]);
+        $this->post(route('elections.public.verify', $election->public_vote_token), [
+            'code' => $this->sentCode(),
+        ]);
 
         $this->post(route('elections.public.cast', $election->public_vote_token), [
+            'choices' => [$position->id => $first->id],
+        ])->assertSessionHasErrors('confirm');
+        $this->assertDatabaseCount('election_ballots', 0);
+
+        $this->post(route('elections.public.cast', $election->public_vote_token), [
+            'confirm' => '1',
+            'choices' => [$position->id => $first->id],
+        ])->assertRedirect()
+            ->assertSessionHas('vote_notice', 'Your ballot has been recorded.');
+
+        $this->get(route('elections.public.show', $election->public_vote_token))
+            ->assertOk()
+            ->assertSee('You have already voted.')
+            ->assertDontSee('Submit final ballot')
+            ->assertDontSee($first->name);
+
+        $this->post(route('elections.public.cast', $election->public_vote_token), [
+            'confirm' => '1',
             'choices' => [$position->id => $second->id],
         ])->assertRedirect()
-            ->assertSessionHas('vote_notice', 'Your ballot has been updated.');
+            ->assertSessionHas('vote_notice', 'You have already voted.');
 
         $this->assertSame(1, ElectionBallot::query()->count());
-        $this->assertSame($second->id, ElectionBallot::query()->first()->election_candidate_id);
-        $this->assertDatabaseHas('audit_logs', ['action' => 'election.vote_changed']);
+        $this->assertSame($first->id, ElectionBallot::query()->first()->election_candidate_id);
+        $this->assertSame(1, AuditLog::query()->where('action', 'election.vote_cast')->count());
+        $this->assertDatabaseMissing('audit_logs', ['action' => 'election.vote_changed']);
 
-        $audit = AuditLog::query()->where('action', 'election.vote_changed')->firstOrFail();
-        $this->assertStringNotContainsString('voter@example.com', $audit->toJson());
-        $this->assertStringNotContainsString('Bola Ade', $audit->toJson());
-        $this->assertNull($audit->details);
+        $this->flushSession();
+        Mail::fake();
+        ElectionVoter::create([
+            'election_id' => $election->id,
+            'email' => 'other@example.com',
+        ]);
+        ElectionBallot::query()->create([
+            'election_id' => $election->id,
+            'election_position_id' => $position->id,
+            'election_candidate_id' => $first->id,
+            'voter_key' => ElectionBallotKey::for($election, 'other@example.com'),
+            'cast_at' => now(),
+        ]);
+
+        $this->post(route('elections.public.email', $election->public_vote_token), [
+            'email' => 'other@example.com',
+        ]);
+        $this->post(route('elections.public.verify', $election->public_vote_token), [
+            'code' => $this->sentCode(),
+        ]);
+        $this->post(route('elections.public.cast', $election->public_vote_token), [
+            'confirm' => '1',
+            'choices' => [$position->id => $second->id],
+        ])->assertSessionHas('vote_notice', 'You have already voted.');
+
+        $this->assertSame(
+            $first->id,
+            ElectionBallot::query()
+                ->where('voter_key', ElectionBallotKey::for($election, 'other@example.com'))
+                ->value('election_candidate_id')
+        );
+        $this->assertSame(1, AuditLog::query()->where('action', 'election.vote_cast')->count());
+    }
+
+    public function test_resident_login_cannot_vote_in_an_email_election(): void
+    {
+        [$election, $position, $candidate] = $this->ballot();
+        $resident = User::query()->where('email', 'ada@oakviewsecurepass.app')->firstOrFail();
+        $admin = User::query()->where('email', 'ops@oakviewsecurepass.app')->firstOrFail();
+
+        $this->actingAs($resident)
+            ->get(route('resident.elections.show', $election))
+            ->assertOk()
+            ->assertSee('Ask your estate admin for that temporary link.')
+            ->assertDontSee('Cast ballot');
+
+        $this->actingAs($resident)
+            ->post(route('resident.elections.vote', $election), [
+                'choices' => [$position->id => $candidate->id],
+            ])
+            ->assertRedirect(route('resident.elections.show', $election));
+
+        $this->assertDatabaseMissing('election_votes', [
+            'election_id' => $election->id,
+        ]);
+
+        ElectionVote::query()->create([
+            'election_id' => $election->id,
+            'election_position_id' => $position->id,
+            'election_candidate_id' => $candidate->id,
+            'voter_user_id' => $resident->id,
+            'cast_at' => now(),
+        ]);
+        ElectionBallot::query()->create([
+            'election_id' => $election->id,
+            'election_position_id' => $position->id,
+            'election_candidate_id' => $candidate->id,
+            'voter_key' => ElectionBallotKey::for($election, 'voter@example.com'),
+            'cast_at' => now(),
+        ]);
+
+        $response = $this->actingAs($admin)->get(route('app.elections.show', $election));
+        $response->assertOk();
+        $totals = $response->viewData('results')->first()['totals'];
+        $this->assertSame(1, $totals->firstWhere('candidate.id', $candidate->id)['votes']);
     }
 
     public function test_estate_admin_manages_only_their_own_voter_list(): void
@@ -300,6 +402,7 @@ class PublicElectionVoteTest extends TestCase
         ])->assertRedirect();
 
         $this->post(route('elections.public.cast', $election->public_vote_token), [
+            'confirm' => '1',
             'choices' => [$position->id => $candidate->id],
         ])->assertRedirect()
             ->assertSessionHas('vote_notice', 'Your ballot has been recorded.');

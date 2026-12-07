@@ -59,6 +59,11 @@ class Election extends Model
         return $this->hasManyThrough(ElectionCandidate::class, ElectionPosition::class);
     }
 
+    public function usesEmailVoting(): bool
+    {
+        return filled($this->public_vote_token);
+    }
+
     public function isDraft(): bool
     {
         return $this->status === 'draft';

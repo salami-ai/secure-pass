@@ -9,7 +9,12 @@
         • {{ str($election->status)->headline() }}
     </p>
 
-    @if ($election->isOpen())
+    @if ($election->usesEmailVoting())
+        <section class="glass-card p-5">
+            <h2 class="section-heading">Use the email voting link</h2>
+            <p class="mt-2 text-sm text-slate-300">This election uses an email voting link. Ask your estate admin for that temporary link. You cannot cast a ballot from this page.</p>
+        </section>
+    @elseif ($election->isOpen())
         <form method="POST" action="{{ route('resident.elections.vote', $election) }}" class="space-y-4">
             @csrf
             @foreach ($election->positions as $position)
