@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Jobs\SendUserInvitationEmail;
 use App\Models\Estate;
 use App\Models\User;
+use App\Support\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -67,7 +68,7 @@ class UserController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, AuditLogger $audit): RedirectResponse
     {
         $actor = $request->user();
         abort_unless($actor->isPlatformAdmin() || $actor->isEstateAdmin(), 403);
@@ -81,6 +82,19 @@ class UserController extends Controller
         ]);
 
         SendUserInvitationEmail::dispatch($user);
+
+        $audit->record(
+            $actor,
+            'user.invited',
+            'Invited '.$user->name.' ('.$user->email.') as '.str($user->role)->replace('_', ' '),
+            $user->estate_id,
+            $user,
+            [
+                'name' => ['from' => null, 'to' => $user->name],
+                'email' => ['from' => null, 'to' => $user->email],
+                'role' => ['from' => null, 'to' => $user->role],
+            ],
+        );
 
         return redirect()
             ->route('app.users.show', $user)
@@ -108,32 +122,65 @@ class UserController extends Controller
         ]);
     }
 
-    public function update(Request $request, User $user): RedirectResponse
+    public function update(Request $request, User $user, AuditLogger $audit): RedirectResponse
     {
         $actor = $request->user();
         $this->authorizeManage($request, $user);
 
-        $user->update($this->validated($request, $actor, $user));
+        $validated = $this->validated($request, $actor, $user);
+        $changes = $audit->diff($user, $validated);
+        $user->update($validated);
+
+        if ($changes !== []) {
+            $audit->record(
+                $actor,
+                'user.updated',
+                'Updated '.$user->name,
+                $user->estate_id,
+                $user,
+                $changes,
+            );
+        }
 
         return redirect()->route('app.users.show', $user)->with('status', 'User updated.');
     }
 
-    public function destroy(Request $request, User $user): RedirectResponse
+    public function destroy(Request $request, User $user, AuditLogger $audit): RedirectResponse
     {
         $this->authorizeManage($request, $user);
         abort_if($request->user()->is($user), 403, 'You cannot delete your own account.');
+
+        $audit->record(
+            $request->user(),
+            'user.deleted',
+            'Deleted '.$user->name.' ('.$user->email.')',
+            $user->estate_id,
+            $user,
+            [
+                'email' => ['from' => $user->email, 'to' => null],
+                'role' => ['from' => $user->role, 'to' => null],
+            ],
+        );
 
         $user->delete();
 
         return redirect()->route('app.users.index')->with('status', 'User deleted.');
     }
 
-    public function resendInvitation(Request $request, User $user): RedirectResponse
+    public function resendInvitation(Request $request, User $user, AuditLogger $audit): RedirectResponse
     {
         $this->authorizeManage($request, $user);
         abort_if($user->hasSetPassword(), 403, 'This user has already completed registration.');
 
         SendUserInvitationEmail::dispatch($user);
+
+        $audit->record(
+            $request->user(),
+            'user.invitation_resent',
+            'Resent invitation to '.$user->email,
+            $user->estate_id,
+            $user,
+        );
 
         return back()->with('status', 'Password setup email has been queued for '.$user->email.'.');
     }

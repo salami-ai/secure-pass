@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ElectionNomination;
 use App\Models\Estate;
+use App\Support\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -21,7 +22,7 @@ class NominationController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, AuditLogger $audit): RedirectResponse
     {
         $estate = $this->resolveEstate($request);
         
@@ -49,10 +50,23 @@ class NominationController extends Controller
                 ->withErrors(['nominee_name' => 'This person has already been nominated for this position.']);
         }
 
-        ElectionNomination::create([
+        $nomination = ElectionNomination::create([
             ...$validated,
             'estate_id' => $estate->id,
         ]);
+
+        $audit->record(
+            null,
+            'nomination.submitted',
+            'Nomination submitted for '.$nomination->nominee_name.' as '.$nomination->positionLabel(),
+            $estate->id,
+            $nomination,
+            [
+                'nominee' => ['from' => null, 'to' => $nomination->nominee_name],
+                'position' => ['from' => null, 'to' => $nomination->positionLabel()],
+            ],
+            $validated['proposer_name'],
+        );
 
         return redirect()
             ->route('nominations.thanks', ['estate' => $estate->slug])
