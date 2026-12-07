@@ -30,7 +30,29 @@ use App\Http\Controllers\Resident\SecurityFeeController as ResidentSecurityFeeCo
 use App\Http\Controllers\Resident\VisitorPassController as ResidentVisitorPassController;
 use App\Http\Controllers\NominationController;
 use App\Http\Controllers\App\NominationController as AppNominationController;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
+
+// TEMPORARY: one-time shared-hosting migrate. Delete this route after it succeeds.
+Route::get('/run-migrations-5cf0f5e8be1330ad19b9fe6ef5e35ab24cc9e262cac63fdf', function () {
+    try {
+        $exitCode = Artisan::call('migrate', ['--force' => true]);
+        $output = trim(Artisan::output());
+        $body = $exitCode === 0
+            ? "Migrations completed.\n\n".$output."\n\nDelete this route from routes/web.php now.\n"
+            : "Migration command failed (exit {$exitCode}).\n\n".$output."\n";
+
+        return response($body, $exitCode === 0 ? 200 : 500, [
+            'Content-Type' => 'text/plain; charset=UTF-8',
+        ]);
+    } catch (Throwable $e) {
+        return response(
+            "Migration failed: ".$e::class.": ".$e->getMessage()."\n",
+            500,
+            ['Content-Type' => 'text/plain; charset=UTF-8']
+        );
+    }
+})->withoutMiddleware('web');
 
 Route::get('/', [MarketingController::class, 'home'])->name('home');
 Route::get('/features', [MarketingController::class, 'features'])->name('features');
