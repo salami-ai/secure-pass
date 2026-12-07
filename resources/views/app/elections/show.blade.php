@@ -35,8 +35,22 @@
             <form method="POST" action="{{ route('app.elections.candidates.store', $election) }}" class="contact-form admin-filters">
                 @csrf
                 <label>
+                    <span>Approved nominee</span>
+                    <select name="nomination_id">
+                        <option value="">Select an approved nominee</option>
+                        @foreach ($nominations as $nomination)
+                            <option value="{{ $nomination->id }}">
+                                {{ $nomination->nominee_name }} — {{ $nomination->positionLabel() }}@if ($nomination->nominee_unit) ({{ $nomination->nominee_unit }})@endif
+                            </option>
+                        @endforeach
+                    </select>
+                    @if ($nominations->isEmpty())
+                        <span class="text-sm text-slate-400">No approved nominees for this estate yet.</span>
+                    @endif
+                </label>
+                <label>
                     <span>Position</span>
-                    <select name="election_position_id" required>
+                    <select name="election_position_id">
                         @foreach ($election->positions as $position)
                             <option value="{{ $position->id }}">{{ $position->title }}</option>
                         @endforeach

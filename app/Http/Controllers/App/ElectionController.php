@@ -5,6 +5,7 @@ namespace App\Http\Controllers\App;
 use App\Http\Controllers\Controller;
 use App\Models\Election;
 use App\Models\ElectionCandidate;
+use App\Models\ElectionNomination;
 use App\Models\ElectionPosition;
 use App\Models\Estate;
 use App\Models\User;
@@ -87,6 +88,13 @@ class ElectionController extends Controller
             ->orderBy('name')
             ->get(['id', 'name', 'unit_number']);
 
+        $nominations = ElectionNomination::query()
+            ->where('estate_id', $election->estate_id)
+            ->where('status', 'accepted')
+            ->orderBy('position')
+            ->orderBy('nominee_name')
+            ->get();
+
         $results = $election->positions->map(function (ElectionPosition $position) {
             return [
                 'position' => $position,
@@ -101,6 +109,7 @@ class ElectionController extends Controller
         return view('app.elections.show', [
             'election' => $election,
             'residents' => $residents,
+            'nominations' => $nominations,
             'results' => $results,
         ]);
     }
@@ -129,11 +138,16 @@ class ElectionController extends Controller
         abort_unless($election->isDraft(), 403, 'Candidates can only be added while the election is in draft.');
 
         $validated = $request->validate([
-            'election_position_id' => ['required', 'exists:election_positions,id'],
+            'nomination_id' => ['nullable', 'integer'],
+            'election_position_id' => ['required_without:nomination_id', 'nullable', 'integer'],
             'user_id' => ['nullable', 'exists:users,id'],
             'name' => ['nullable', 'string', 'max:120'],
             'manifesto' => ['nullable', 'string', 'max:2000'],
         ]);
+
+        if (filled($validated['nomination_id'] ?? null)) {
+            return $this->storeNominatedCandidate($election, (int) $validated['nomination_id']);
+        }
 
         $position = $election->positions()->whereKey($validated['election_position_id'])->firstOrFail();
         $resident = null;
@@ -156,6 +170,49 @@ class ElectionController extends Controller
         ]);
 
         return back()->with('status', $name.' added as a candidate.');
+    }
+
+    private function storeNominatedCandidate(Election $election, int $nominationId): RedirectResponse
+    {
+        $nomination = ElectionNomination::query()
+            ->whereKey($nominationId)
+            ->where('estate_id', $election->estate_id)
+            ->where('status', 'accepted')
+            ->first();
+
+        abort_unless($nomination, 422, 'Choose an approved nominee from this estate.');
+
+        $election->loadMissing('positions');
+        $position = $this->positionForNomination($election, $nomination);
+        abort_unless(
+            $position,
+            422,
+            'Add a '.$nomination->positionLabel().' position before adding this nominee.'
+        );
+
+        $alreadyAdded = $position->candidates()
+            ->whereRaw('LOWER(name) = ?', [strtolower($nomination->nominee_name)])
+            ->exists();
+        abort_if($alreadyAdded, 422, $nomination->nominee_name.' is already a candidate for '.$position->title.'.');
+
+        $position->candidates()->create([
+            'name' => $nomination->nominee_name,
+            'manifesto' => $nomination->manifesto,
+        ]);
+
+        return back()->with('status', $nomination->nominee_name.' added as a candidate for '.$position->title.'.');
+    }
+
+    private function positionForNomination(Election $election, ElectionNomination $nomination): ?ElectionPosition
+    {
+        $labels = array_unique([
+            strtolower($nomination->positionLabel()),
+            strtolower(str_replace('_', ' ', (string) $nomination->position)),
+        ]);
+
+        return $election->positions->first(function (ElectionPosition $position) use ($labels) {
+            return in_array(strtolower(trim($position->title)), $labels, true);
+        });
     }
 
     private function managedEstate(Request $request): Estate
