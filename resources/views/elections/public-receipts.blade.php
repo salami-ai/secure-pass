@@ -22,6 +22,8 @@
             <div class="form-status">{{ session('vote_notice') }}</div>
         @endif
 
+        <p><a href="{{ route('elections.public.results', ['token' => $election->public_vote_token]) }}">View results</a></p>
+
         @if (! $published)
             <div class="contact-form">
                 <h2 class="section-heading">Receipts are published after the election closes.</h2>

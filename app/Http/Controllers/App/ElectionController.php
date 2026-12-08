@@ -10,6 +10,7 @@ use App\Models\ElectionPosition;
 use App\Models\Estate;
 use App\Models\User;
 use App\Support\CandidatePhoto;
+use App\Support\ElectionResults;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -121,6 +122,12 @@ class ElectionController extends Controller
         $voteUrl = $election->public_vote_enabled && $election->public_vote_token
             ? route('elections.public.show', ['token' => $election->public_vote_token])
             : null;
+        $resultsUrl = filled($election->public_vote_token)
+            ? route('elections.public.results', ['token' => $election->public_vote_token])
+            : null;
+        $announcement = $election->isClosed()
+            ? app(ElectionResults::class)->announcement($election)
+            : null;
 
         return view('app.elections.show', [
             'election' => $election,
@@ -129,6 +136,8 @@ class ElectionController extends Controller
             'results' => $results,
             'voters' => $voters,
             'voteUrl' => $voteUrl,
+            'resultsUrl' => $resultsUrl,
+            'announcement' => $announcement,
         ]);
     }
 

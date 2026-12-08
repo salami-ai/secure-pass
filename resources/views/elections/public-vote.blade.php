@@ -32,7 +32,11 @@
             <div class="contact-form">
                 <h2 class="section-heading">Voting is not open right now.</h2>
                 <p>This link only accepts ballots while the election is open and inside its voting window.</p>
-                <p><a href="{{ route('elections.public.receipts', ['token' => $election->public_vote_token]) }}">View receipt list</a></p>
+                <p>
+                    <a href="{{ route('elections.public.results', ['token' => $election->public_vote_token]) }}">View results</a>
+                    ·
+                    <a href="{{ route('elections.public.receipts', ['token' => $election->public_vote_token]) }}">View receipt list</a>
+                </p>
             </div>
         @elseif ($step === 'email')
             <form method="POST" action="{{ route('elections.public.email', ['token' => $election->public_vote_token]) }}" class="contact-form">

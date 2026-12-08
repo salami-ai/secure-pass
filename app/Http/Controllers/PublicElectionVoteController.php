@@ -10,6 +10,7 @@ use App\Services\PublicElectionVoting;
 use App\Support\AuditLogger;
 use App\Support\ElectionBallotKey;
 use App\Support\ElectionReceiptCode;
+use App\Support\ElectionResults;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -257,6 +258,26 @@ class PublicElectionVoteController extends Controller
         return redirect()
             ->route('elections.public.show', ['token' => $token])
             ->with('vote_notice', 'Your ballot has been recorded.');
+    }
+
+    public function results(string $token, ElectionResults $results): View
+    {
+        $election = $this->publishedElection($token);
+
+        return view('elections.public-results', [
+            'election' => $election,
+            'summary' => $results->summarize($election),
+        ]);
+    }
+
+    public function printResults(string $token, ElectionResults $results): View
+    {
+        $election = $this->publishedElection($token);
+
+        return view('elections.public-results-print', [
+            'election' => $election,
+            'summary' => $results->summarize($election),
+        ]);
     }
 
     public function receipts(string $token): View

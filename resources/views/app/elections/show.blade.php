@@ -29,6 +29,46 @@
         </div>
     </div>
 
+    @if ($election->isClosed() && $resultsUrl && $announcement)
+        <section class="glass-card mb-6 p-5">
+            <h2 class="section-heading mb-3">Published results</h2>
+            <div class="admin-actions">
+                <a href="{{ $resultsUrl }}" class="btn-secondary">Public results</a>
+                <a href="{{ route('elections.public.receipts', ['token' => $election->public_vote_token]) }}" class="btn-secondary">Receipt list</a>
+                <a href="{{ route('elections.public.results.print', ['token' => $election->public_vote_token]) }}" class="btn-secondary">Printable sheet</a>
+            </div>
+            <h2 class="section-heading mb-3" style="margin-top:1.5rem;">WhatsApp announcement</h2>
+            <textarea id="election-announcement" readonly rows="12" class="w-full">{{ $announcement }}</textarea>
+            <div class="admin-actions mt-3">
+                <button type="button" class="btn-primary" id="copy-election-announcement">Copy announcement</button>
+            </div>
+            <script>
+                document.getElementById('copy-election-announcement').addEventListener('click', function () {
+                    var area = document.getElementById('election-announcement');
+                    var button = this;
+                    var text = area.value;
+
+                    function done() {
+                        button.textContent = 'Copied';
+                    }
+
+                    function fallback() {
+                        area.focus();
+                        area.select();
+                        document.execCommand('copy');
+                        done();
+                    }
+
+                    if (navigator.clipboard && navigator.clipboard.writeText) {
+                        navigator.clipboard.writeText(text).then(done).catch(fallback);
+                    } else {
+                        fallback();
+                    }
+                });
+            </script>
+        </section>
+    @endif
+
     <section class="glass-card mb-6 p-5">
         <h2 class="section-heading mb-3">Email voting link</h2>
         <p class="text-sm text-slate-400">Only addresses on this election’s list can vote, and a submitted ballot cannot be changed. The link works while voting is open and inside the start and end times. Once a link exists, signed-in residents cannot vote from their account, and the results count only these email ballots.</p>

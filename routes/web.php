@@ -113,6 +113,12 @@ Route::post('/vote/{token}/cast', [PublicElectionVoteController::class, 'cast'])
 Route::match(['get', 'post'], '/vote/{token}/leave', [PublicElectionVoteController::class, 'signOut'])
     ->where('token', '[A-Za-z0-9]{32,80}')
     ->name('elections.public.sign-out');
+Route::get('/vote/{token}/results/print', [PublicElectionVoteController::class, 'printResults'])
+    ->where('token', '[A-Za-z0-9]{32,80}')
+    ->name('elections.public.results.print');
+Route::get('/vote/{token}/results', [PublicElectionVoteController::class, 'results'])
+    ->where('token', '[A-Za-z0-9]{32,80}')
+    ->name('elections.public.results');
 Route::get('/vote/{token}/receipts', [PublicElectionVoteController::class, 'receipts'])
     ->where('token', '[A-Za-z0-9]{32,80}')
     ->name('elections.public.receipts');
