@@ -5,6 +5,7 @@ namespace App\Http\Controllers\App;
 use App\Http\Controllers\Controller;
 use App\Models\ElectionNomination;
 use App\Models\Estate;
+use App\Support\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -46,7 +47,7 @@ class NominationController extends Controller
         ]);
     }
 
-    public function accept(Request $request, ElectionNomination $nomination): RedirectResponse
+    public function accept(Request $request, ElectionNomination $nomination, AuditLogger $audit): RedirectResponse
     {
         $estate = $this->managedEstate($request);
         abort_unless((int) $nomination->estate_id === (int) $estate->id, 403);
@@ -54,10 +55,18 @@ class NominationController extends Controller
 
         $nomination->accept($request->user());
 
+        $audit->record(
+            $request->user(),
+            'nomination.accepted',
+            'Accepted nomination of '.$nomination->nominee_name.' for '.$nomination->positionLabel(),
+            $estate->id,
+            $nomination,
+        );
+
         return back()->with('status', 'Nomination accepted: '.$nomination->nominee_name.' for '.$nomination->positionLabel());
     }
 
-    public function reject(Request $request, ElectionNomination $nomination): RedirectResponse
+    public function reject(Request $request, ElectionNomination $nomination, AuditLogger $audit): RedirectResponse
     {
         $estate = $this->managedEstate($request);
         abort_unless((int) $nomination->estate_id === (int) $estate->id, 403);
@@ -68,6 +77,19 @@ class NominationController extends Controller
         ]);
 
         $nomination->reject($request->user(), $validated['rejection_reason'] ?? null);
+
+        $changes = filled($validated['rejection_reason'] ?? null)
+            ? ['rejection_reason' => ['from' => null, 'to' => $validated['rejection_reason']]]
+            : [];
+
+        $audit->record(
+            $request->user(),
+            'nomination.rejected',
+            'Rejected nomination of '.$nomination->nominee_name.' for '.$nomination->positionLabel(),
+            $estate->id,
+            $nomination,
+            $changes,
+        );
 
         return back()->with('status', 'Nomination rejected: '.$nomination->nominee_name);
     }

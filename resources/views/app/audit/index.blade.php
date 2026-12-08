@@ -5,7 +5,7 @@
 
 @section('content')
     <p class="mb-4 text-sm text-slate-400">
-        Gate check-ins, check-outs, approvals, and other access events
+        Gate check-ins, check-outs, approvals, and account changes
         @if (auth()->user()->isEstateAdmin() && auth()->user()->estate)
             for {{ auth()->user()->estate->name }}
         @endif
@@ -108,5 +108,45 @@
             </table>
         </div>
         <div class="mt-4">{{ $events->links() }}</div>
+    </div>
+
+    <h2 class="mb-3 mt-8 text-lg font-semibold text-white">Account changes</h2>
+    <div class="glass-card p-5">
+        <div class="admin-table-wrap">
+            <table class="admin-table">
+                <thead>
+                    <tr>
+                        <th>When</th>
+                        @if (auth()->user()->isPlatformAdmin())
+                            <th>Estate</th>
+                        @endif
+                        <th>Who</th>
+                        <th>What</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($accountLogs as $log)
+                        <tr>
+                            <td>{{ $log->created_at->format('M j, g:i A') }}</td>
+                            @if (auth()->user()->isPlatformAdmin())
+                                <td>{{ $log->estateLabel() }}</td>
+                            @endif
+                            <td>{{ $log->actorLabel() }}</td>
+                            <td>
+                                {{ $log->summary }}
+                                @if ($log->changeSummary() !== '')
+                                    <span class="mt-1 block text-sm text-slate-400">{{ $log->changeSummary() }}</span>
+                                @endif
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="{{ auth()->user()->isPlatformAdmin() ? 4 : 3 }}">No account changes for this date.</td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        <div class="mt-4">{{ $accountLogs->links() }}</div>
     </div>
 @endsection

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Jobs\SendUserInvitationEmail;
 use App\Models\Estate;
 use App\Models\User;
+use App\Support\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -67,7 +68,7 @@ class UserController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, AuditLogger $audit): RedirectResponse
     {
         $actor = $request->user();
         abort_unless($actor->isPlatformAdmin() || $actor->isEstateAdmin(), 403);
@@ -81,6 +82,19 @@ class UserController extends Controller
         ]);
 
         SendUserInvitationEmail::dispatch($user);
+
+        $audit->record(
+            $actor,
+            'user.invited',
+            'Invited '.$user->name.' ('.$user->email.') as '.str($user->role)->replace('_', ' '),
+            $user->estate_id,
+            $user,
+            [
+                'name' => ['from' => null, 'to' => $user->name],
+                'email' => ['from' => null, 'to' => $user->email],
+                'role' => ['from' => null, 'to' => $user->role],
+            ],
+        );
 
         return redirect()
             ->route('app.users.show', $user)
@@ -104,43 +118,76 @@ class UserController extends Controller
         return view('app.users.edit', [
             'managedUser' => $user,
             'estates' => $this->availableEstates($actor),
-            'roles' => $this->availableRoles($actor),
+            'roles' => $this->availableRoles($actor, $user),
         ]);
     }
 
-    public function update(Request $request, User $user): RedirectResponse
+    public function update(Request $request, User $user, AuditLogger $audit): RedirectResponse
     {
         $actor = $request->user();
         $this->authorizeManage($request, $user);
 
-        $user->update($this->validated($request, $actor, $user));
+        $validated = $this->validated($request, $actor, $user);
+        $changes = $audit->diff($user, $validated);
+        $user->update($validated);
+
+        if ($changes !== []) {
+            $audit->record(
+                $actor,
+                'user.updated',
+                'Updated '.$user->name,
+                $user->estate_id,
+                $user,
+                $changes,
+            );
+        }
 
         return redirect()->route('app.users.show', $user)->with('status', 'User updated.');
     }
 
-    public function destroy(Request $request, User $user): RedirectResponse
+    public function destroy(Request $request, User $user, AuditLogger $audit): RedirectResponse
     {
         $this->authorizeManage($request, $user);
         abort_if($request->user()->is($user), 403, 'You cannot delete your own account.');
+
+        $audit->record(
+            $request->user(),
+            'user.deleted',
+            'Deleted '.$user->name.' ('.$user->email.')',
+            $user->estate_id,
+            $user,
+            [
+                'email' => ['from' => $user->email, 'to' => null],
+                'role' => ['from' => $user->role, 'to' => null],
+            ],
+        );
 
         $user->delete();
 
         return redirect()->route('app.users.index')->with('status', 'User deleted.');
     }
 
-    public function resendInvitation(Request $request, User $user): RedirectResponse
+    public function resendInvitation(Request $request, User $user, AuditLogger $audit): RedirectResponse
     {
         $this->authorizeManage($request, $user);
         abort_if($user->hasSetPassword(), 403, 'This user has already completed registration.');
 
         SendUserInvitationEmail::dispatch($user);
 
+        $audit->record(
+            $request->user(),
+            'user.invitation_resent',
+            'Resent invitation to '.$user->email,
+            $user->estate_id,
+            $user,
+        );
+
         return back()->with('status', 'Password setup email has been queued for '.$user->email.'.');
     }
 
     private function validated(Request $request, User $actor, ?User $managed = null): array
     {
-        $roles = $this->availableRoles($actor);
+        $roles = $this->availableRoles($actor, $managed);
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
@@ -187,11 +234,23 @@ class UserController extends Controller
             ->get(['id', 'name']);
     }
 
-    private function availableRoles(User $actor): array
+    private function availableRoles(User $actor, ?User $managed = null): array
     {
-        return $actor->isPlatformAdmin()
-            ? ['platform_admin', 'estate_admin', 'guard', 'resident']
-            : ['guard', 'resident'];
+        if ($actor->isPlatformAdmin()) {
+            return ['platform_admin', 'estate_admin', 'guard', 'resident'];
+        }
+
+        $roles = ['guard', 'resident'];
+
+        if (
+            $managed?->isEstateAdmin()
+            && $managed->estate_id !== null
+            && (int) $managed->estate_id === (int) $actor->estate_id
+        ) {
+            array_unshift($roles, 'estate_admin');
+        }
+
+        return $roles;
     }
 
     private function filterableRoles(User $actor): array
@@ -227,8 +286,8 @@ class UserController extends Controller
 
         abort_unless(
             $actor->isEstateAdmin()
-                && $actor->estate_id === $managed->estate_id
-                && in_array($managed->role, ['guard', 'resident'], true),
+                && $managed->estate_id !== null
+                && (int) $actor->estate_id === (int) $managed->estate_id,
             403
         );
     }

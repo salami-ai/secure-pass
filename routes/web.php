@@ -30,7 +30,64 @@ use App\Http\Controllers\Resident\SecurityFeeController as ResidentSecurityFeeCo
 use App\Http\Controllers\Resident\VisitorPassController as ResidentVisitorPassController;
 use App\Http\Controllers\NominationController;
 use App\Http\Controllers\App\NominationController as AppNominationController;
+use App\Http\Controllers\App\ElectionVoterController;
+use App\Http\Controllers\PublicElectionVoteController;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
+
+// TEMPORARY: one-time shared-hosting migrate. Delete this route after it succeeds.
+Route::get('/run-migrations-5cf0f5e8be1330ad19b9fe6ef5e35ab24cc9e262cac63fdf', function () {
+    try {
+        $exitCode = Artisan::call('migrate', ['--force' => true]);
+        $output = trim(Artisan::output());
+        $body = $exitCode === 0
+            ? "Migrations completed.\n\n".$output."\n\nDelete this route from routes/web.php now.\n"
+            : "Migration command failed (exit {$exitCode}).\n\n".$output."\n";
+
+        return response($body, $exitCode === 0 ? 200 : 500, [
+            'Content-Type' => 'text/plain; charset=UTF-8',
+        ]);
+    } catch (Throwable $e) {
+        return response(
+            "Migration failed: ".$e::class.": ".$e->getMessage()."\n",
+            500,
+            ['Content-Type' => 'text/plain; charset=UTF-8']
+        );
+    }
+})->withoutMiddleware('web');
+
+// TEMPORARY: one-time shared-hosting cache clear. Delete this route after it succeeds.
+Route::get('/clear-cache-aca4a822668bea77a7f9299a9e7a1a5f1a00c282c8d4dc3b', function () {
+    try {
+        $lines = [];
+
+        foreach (['cache:clear', 'config:clear'] as $command) {
+            $exitCode = Artisan::call($command);
+            $output = trim(Artisan::output());
+            $lines[] = '$ '.$command."\n".$output;
+
+            if ($exitCode !== 0) {
+                return response(
+                    "Command failed: {$command} (exit {$exitCode}).\n\n".implode("\n\n", $lines)."\n",
+                    500,
+                    ['Content-Type' => 'text/plain; charset=UTF-8']
+                );
+            }
+        }
+
+        return response(
+            "Cache and config cleared.\n\n".implode("\n\n", $lines)."\n\nDelete this route from routes/web.php now.\n",
+            200,
+            ['Content-Type' => 'text/plain; charset=UTF-8']
+        );
+    } catch (Throwable $e) {
+        return response(
+            "Cache clear failed: ".$e::class.": ".$e->getMessage()."\n",
+            500,
+            ['Content-Type' => 'text/plain; charset=UTF-8']
+        );
+    }
+})->withoutMiddleware('web');
 
 Route::get('/', [MarketingController::class, 'home'])->name('home');
 Route::get('/features', [MarketingController::class, 'features'])->name('features');
@@ -40,6 +97,34 @@ Route::post('/contact', [MarketingController::class, 'submitContact'])->name('co
 Route::get('/terms', [MarketingController::class, 'terms'])->name('terms');
 Route::get('/privacy', [MarketingController::class, 'privacy'])->name('privacy');
 Route::get('/demo', DemoController::class)->name('demo');
+
+Route::get('/vote/{token}', [PublicElectionVoteController::class, 'show'])
+    ->where('token', '[A-Za-z0-9]{32,80}')
+    ->name('elections.public.show');
+Route::post('/vote/{token}/email', [PublicElectionVoteController::class, 'requestCode'])
+    ->where('token', '[A-Za-z0-9]{32,80}')
+    ->name('elections.public.email');
+Route::post('/vote/{token}/verify', [PublicElectionVoteController::class, 'verify'])
+    ->where('token', '[A-Za-z0-9]{32,80}')
+    ->name('elections.public.verify');
+Route::post('/vote/{token}/cast', [PublicElectionVoteController::class, 'cast'])
+    ->where('token', '[A-Za-z0-9]{32,80}')
+    ->name('elections.public.cast');
+Route::match(['get', 'post'], '/vote/{token}/leave', [PublicElectionVoteController::class, 'signOut'])
+    ->where('token', '[A-Za-z0-9]{32,80}')
+    ->name('elections.public.sign-out');
+Route::get('/vote/{token}/results/print', [PublicElectionVoteController::class, 'printResults'])
+    ->where('token', '[A-Za-z0-9]{32,80}')
+    ->name('elections.public.results.print');
+Route::get('/vote/{token}/results', [PublicElectionVoteController::class, 'results'])
+    ->where('token', '[A-Za-z0-9]{32,80}')
+    ->name('elections.public.results');
+Route::get('/vote/{token}/receipts', [PublicElectionVoteController::class, 'receipts'])
+    ->where('token', '[A-Za-z0-9]{32,80}')
+    ->name('elections.public.receipts');
+Route::post('/vote/{token}/receipts', [PublicElectionVoteController::class, 'checkReceipt'])
+    ->where('token', '[A-Za-z0-9]{32,80}')
+    ->name('elections.public.receipts.check');
 
 Route::get('/nominate/{estate?}', [NominationController::class, 'create'])->name('nominations.create');
 Route::post('/nominate/{estate}', [NominationController::class, 'store'])->name('nominations.store');
@@ -113,6 +198,11 @@ Route::middleware('auth')->prefix('app')->name('app.')->group(function () {
             Route::post('/elections/{election}/open', [ElectionController::class, 'open'])->name('elections.open');
             Route::post('/elections/{election}/close', [ElectionController::class, 'close'])->name('elections.close');
             Route::post('/elections/{election}/candidates', [ElectionController::class, 'storeCandidate'])->name('elections.candidates.store');
+            Route::post('/elections/{election}/candidates/{candidate}/photo', [ElectionController::class, 'updateCandidatePhoto'])->name('elections.candidates.photo.update');
+            Route::delete('/elections/{election}/candidates/{candidate}/photo', [ElectionController::class, 'destroyCandidatePhoto'])->name('elections.candidates.photo.destroy');
+            Route::post('/elections/{election}/vote-link', [ElectionVoterController::class, 'updateLink'])->name('elections.vote-link');
+            Route::post('/elections/{election}/voters', [ElectionVoterController::class, 'store'])->name('elections.voters.store');
+            Route::delete('/elections/{election}/voters/{voter}', [ElectionVoterController::class, 'destroy'])->name('elections.voters.destroy');
 
             Route::get('/nominations', [AppNominationController::class, 'index'])->name('nominations.index');
             Route::get('/nominations/{nomination}', [AppNominationController::class, 'show'])->name('nominations.show');

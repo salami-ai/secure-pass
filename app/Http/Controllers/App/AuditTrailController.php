@@ -4,6 +4,7 @@ namespace App\Http\Controllers\App;
 
 use App\Http\Controllers\Controller;
 use App\Models\AccessEvent;
+use App\Models\AuditLog;
 use App\Models\Estate;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -65,8 +66,25 @@ class AuditTrailController extends Controller
             ? Estate::query()->orderBy('name')->get(['id', 'name'])
             : collect();
 
+        $accountLogs = AuditLog::query()
+            ->with(['estate', 'actor'])
+            ->when(
+                ! $user->isPlatformAdmin(),
+                fn ($query) => $query->where('estate_id', (int) $user->estate_id)
+            )
+            ->when(
+                $user->isPlatformAdmin() && $filters['estate_id'] !== '',
+                fn ($query) => $query->where('estate_id', (int) $filters['estate_id'])
+            )
+            ->when($filters['date'], fn ($query) => $query->whereDate('created_at', $filters['date']))
+            ->when($filters['actor'] !== '', fn ($query) => $query->where('actor_name', 'like', '%'.$filters['actor'].'%'))
+            ->latest()
+            ->paginate(20, ['*'], 'account_page')
+            ->withQueryString();
+
         return view('app.audit.index', [
             'events' => $events,
+            'accountLogs' => $accountLogs,
             'filters' => $filters,
             'gates' => $gates,
             'eventTypes' => $eventTypes,

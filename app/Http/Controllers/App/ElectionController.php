@@ -5,12 +5,16 @@ namespace App\Http\Controllers\App;
 use App\Http\Controllers\Controller;
 use App\Models\Election;
 use App\Models\ElectionCandidate;
+use App\Models\ElectionNomination;
 use App\Models\ElectionPosition;
 use App\Models\Estate;
 use App\Models\User;
+use App\Support\CandidatePhoto;
+use App\Support\ElectionResults;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use Throwable;
 
 class ElectionController extends Controller
 {
@@ -79,7 +83,12 @@ class ElectionController extends Controller
     {
         $this->authorizeElection($request, $election);
         $election->closeIfElapsed();
-        $election->load(['positions.candidates.votes', 'positions.votes']);
+        $election->load([
+            'positions.candidates.votes',
+            'positions.candidates.ballots',
+            'positions.votes',
+            'positions.ballots',
+        ]);
 
         $residents = User::query()
             ->where('estate_id', $election->estate_id)
@@ -87,21 +96,48 @@ class ElectionController extends Controller
             ->orderBy('name')
             ->get(['id', 'name', 'unit_number']);
 
-        $results = $election->positions->map(function (ElectionPosition $position) {
+        $nominations = ElectionNomination::query()
+            ->where('estate_id', $election->estate_id)
+            ->where('status', 'accepted')
+            ->orderBy('position')
+            ->orderBy('nominee_name')
+            ->get();
+
+        $results = $election->positions->map(function (ElectionPosition $position) use ($election) {
             return [
                 'position' => $position,
                 'totals' => $position->candidates->map(fn (ElectionCandidate $candidate) => [
                     'candidate' => $candidate,
-                    'votes' => $candidate->votes->count(),
+                    'votes' => $election->usesEmailVoting()
+                        ? $candidate->ballots->count()
+                        : $candidate->votes->count() + $candidate->ballots->count(),
                 ])->sortByDesc('votes')->values(),
-                'ballots' => $position->votes->count(),
+                'ballots' => $election->usesEmailVoting()
+                    ? $position->ballots->count()
+                    : $position->votes->count() + $position->ballots->count(),
             ];
         });
+
+        $voters = $election->voters()->orderBy('email')->paginate(25, ['*'], 'voters_page')->withQueryString();
+        $voteUrl = $election->public_vote_enabled && $election->public_vote_token
+            ? route('elections.public.show', ['token' => $election->public_vote_token])
+            : null;
+        $resultsUrl = filled($election->public_vote_token)
+            ? route('elections.public.results', ['token' => $election->public_vote_token])
+            : null;
+        $announcement = $election->isClosed()
+            ? app(ElectionResults::class)->announcement($election)
+            : null;
 
         return view('app.elections.show', [
             'election' => $election,
             'residents' => $residents,
+            'nominations' => $nominations,
             'results' => $results,
+            'voters' => $voters,
+            'voteUrl' => $voteUrl,
+            'resultsUrl' => $resultsUrl,
+            'announcement' => $announcement,
         ]);
     }
 
@@ -129,11 +165,16 @@ class ElectionController extends Controller
         abort_unless($election->isDraft(), 403, 'Candidates can only be added while the election is in draft.');
 
         $validated = $request->validate([
-            'election_position_id' => ['required', 'exists:election_positions,id'],
+            'nomination_id' => ['nullable', 'integer'],
+            'election_position_id' => ['required_without:nomination_id', 'nullable', 'integer'],
             'user_id' => ['nullable', 'exists:users,id'],
             'name' => ['nullable', 'string', 'max:120'],
             'manifesto' => ['nullable', 'string', 'max:2000'],
         ]);
+
+        if (filled($validated['nomination_id'] ?? null)) {
+            return $this->storeNominatedCandidate($election, (int) $validated['nomination_id']);
+        }
 
         $position = $election->positions()->whereKey($validated['election_position_id'])->firstOrFail();
         $resident = null;
@@ -158,6 +199,91 @@ class ElectionController extends Controller
         return back()->with('status', $name.' added as a candidate.');
     }
 
+    private function storeNominatedCandidate(Election $election, int $nominationId): RedirectResponse
+    {
+        $nomination = ElectionNomination::query()
+            ->whereKey($nominationId)
+            ->where('estate_id', $election->estate_id)
+            ->where('status', 'accepted')
+            ->first();
+
+        abort_unless($nomination, 422, 'Choose an approved nominee from this estate.');
+
+        $election->loadMissing('positions');
+        $position = $this->positionForNomination($election, $nomination);
+        abort_unless(
+            $position,
+            422,
+            'Add a '.$nomination->positionLabel().' position before adding this nominee.'
+        );
+
+        $alreadyAdded = $position->candidates()
+            ->whereRaw('LOWER(name) = ?', [strtolower($nomination->nominee_name)])
+            ->exists();
+
+        if ($alreadyAdded) {
+            return back()->with(
+                'error',
+                $nomination->nominee_name.' is already a candidate for '.$position->title.'.'
+            );
+        }
+
+        $position->candidates()->create([
+            'name' => $nomination->nominee_name,
+            'manifesto' => $nomination->manifesto,
+        ]);
+
+        return back()->with('status', $nomination->nominee_name.' added as a candidate for '.$position->title.'.');
+    }
+
+    public function updateCandidatePhoto(Request $request, Election $election, ElectionCandidate $candidate): RedirectResponse
+    {
+        $this->authorizeCandidateChange($request, $election, $candidate);
+
+        $validated = $request->validate([
+            'photo' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+        ]);
+
+        try {
+            $path = CandidatePhoto::store($validated['photo']);
+        } catch (Throwable) {
+            return back()->withErrors([
+                'photo' => 'That image could not be read. Upload a JPG, PNG, or WebP photo under 2 MB.',
+            ]);
+        }
+
+        $previous = $candidate->photo_path;
+        $candidate->update(['photo_path' => $path]);
+
+        if ($previous !== $path) {
+            CandidatePhoto::delete($previous);
+        }
+
+        return back()->with('status', 'Candidate photo saved.');
+    }
+
+    public function destroyCandidatePhoto(Request $request, Election $election, ElectionCandidate $candidate): RedirectResponse
+    {
+        $this->authorizeCandidateChange($request, $election, $candidate);
+
+        CandidatePhoto::delete($candidate->photo_path);
+        $candidate->update(['photo_path' => null]);
+
+        return back()->with('status', 'Candidate photo removed.');
+    }
+
+    private function positionForNomination(Election $election, ElectionNomination $nomination): ?ElectionPosition
+    {
+        $labels = array_unique([
+            strtolower($nomination->positionLabel()),
+            strtolower(str_replace('_', ' ', (string) $nomination->position)),
+        ]);
+
+        return $election->positions->first(function (ElectionPosition $position) use ($labels) {
+            return in_array(strtolower(trim($position->title)), $labels, true);
+        });
+    }
+
     private function managedEstate(Request $request): Estate
     {
         $user = $request->user();
@@ -170,5 +296,15 @@ class ElectionController extends Controller
     {
         $estate = $this->managedEstate($request);
         abort_unless((int) $election->estate_id === (int) $estate->id, 403);
+    }
+
+    private function authorizeCandidateChange(Request $request, Election $election, ElectionCandidate $candidate): void
+    {
+        $this->authorizeElection($request, $election);
+        abort_unless(
+            $election->positions()->whereKey($candidate->election_position_id)->exists(),
+            404
+        );
+        abort_unless($election->isDraft(), 403, 'Candidate photos can only be changed while the election is in draft.');
     }
 }

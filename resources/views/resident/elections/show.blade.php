@@ -9,7 +9,12 @@
         • {{ str($election->status)->headline() }}
     </p>
 
-    @if ($election->isOpen())
+    @if ($election->usesEmailVoting())
+        <section class="glass-card p-5">
+            <h2 class="section-heading">Use the email voting link</h2>
+            <p class="mt-2 text-sm text-slate-300">This election uses an email voting link. Ask your estate admin for that temporary link. You cannot cast a ballot from this page.</p>
+        </section>
+    @elseif ($election->isOpen())
         <form method="POST" action="{{ route('resident.elections.vote', $election) }}" class="space-y-4">
             @csrf
             @foreach ($election->positions as $position)
@@ -17,7 +22,7 @@
                     <h2 class="section-heading">{{ $position->title }}</h2>
                     <div class="mt-4 space-y-3">
                         @foreach ($position->candidates as $candidate)
-                            <label class="auth-check">
+                            <label class="auth-check" style="align-items:center;">
                                 <input
                                     type="radio"
                                     name="choices[{{ $position->id }}]"
@@ -25,7 +30,8 @@
                                     @checked(old('choices.'.$position->id, optional($votes->get($position->id))->election_candidate_id) == $candidate->id)
                                     required
                                 >
-                                <span>
+                                <x-candidate-photo :candidate="$candidate" :size="64" />
+                                <span style="min-width:0;flex:1;">
                                     {{ $candidate->name }}
                                     @if ($candidate->manifesto)
                                         <span class="block text-sm text-slate-400">{{ $candidate->manifesto }}</span>

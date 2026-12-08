@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ElectionNomination;
 use App\Models\Estate;
+use App\Support\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -21,7 +22,7 @@ class NominationController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, AuditLogger $audit): RedirectResponse
     {
         $estate = $this->resolveEstate($request);
         
@@ -49,10 +50,23 @@ class NominationController extends Controller
                 ->withErrors(['nominee_name' => 'This person has already been nominated for this position.']);
         }
 
-        ElectionNomination::create([
+        $nomination = ElectionNomination::create([
             ...$validated,
             'estate_id' => $estate->id,
         ]);
+
+        $audit->record(
+            null,
+            'nomination.submitted',
+            'Nomination submitted for '.$nomination->nominee_name.' as '.$nomination->positionLabel(),
+            $estate->id,
+            $nomination,
+            [
+                'nominee' => ['from' => null, 'to' => $nomination->nominee_name],
+                'position' => ['from' => null, 'to' => $nomination->positionLabel()],
+            ],
+            $validated['proposer_name'],
+        );
 
         return redirect()
             ->route('nominations.thanks', ['estate' => $estate->slug])
@@ -71,9 +85,22 @@ class NominationController extends Controller
     private function resolveEstate(Request $request): Estate
     {
         $slug = $request->route('estate') ?? $request->query('estate');
-        
+
         if ($slug) {
-            $estate = Estate::where('slug', $slug)->firstOrFail();
+            $estate = Estate::where('slug', $slug)->first();
+
+            // The live Perpetual Help Estate row was renamed in place and still
+            // uses the seeded slug maple-grove-estate. The published nomination
+            // URL uses perpetual-help-estate, so accept that slug as an alias.
+            if ($estate === null && $slug === 'perpetual-help-estate') {
+                $estate = Estate::query()
+                    ->where('name', 'Perpetual Help Estate')
+                    ->orderByDesc('elections_enabled')
+                    ->orderBy('id')
+                    ->first();
+            }
+
+            abort_if($estate === null, 404);
         } else {
             $estate = Estate::where('elections_enabled', true)->firstOrFail();
         }

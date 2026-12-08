@@ -4,6 +4,7 @@ namespace App\Http\Controllers\App;
 
 use App\Http\Controllers\Controller;
 use App\Models\Estate;
+use App\Support\AuditLogger;
 use App\Support\BillingPlans;
 use App\Support\EstateStaffInviter;
 use App\Support\PhoneNumber;
@@ -41,7 +42,7 @@ class OnboardingController extends Controller
         ]);
     }
 
-    public function saveEstate(Request $request): RedirectResponse
+    public function saveEstate(Request $request, AuditLogger $audit): RedirectResponse
     {
         $estate = $this->estate($request);
 
@@ -59,7 +60,7 @@ class OnboardingController extends Controller
 
         $phone = PhoneNumber::toE164($validated['contact_phone']) ?: $validated['contact_phone'];
 
-        $estate->update([
+        $payload = [
             ...$validated,
             'contact_phone' => $phone,
             'whatsapp_enabled' => $request->boolean('whatsapp_enabled'),
@@ -68,16 +69,28 @@ class OnboardingController extends Controller
             'sms_billing_status' => $request->boolean('sms_enabled')
                 ? ($estate->sms_billing_status === 'disabled' ? 'active' : $estate->sms_billing_status)
                 : 'disabled',
-        ]);
+        ];
+        $changes = $audit->diff($estate, $payload);
+
+        $estate->update($payload);
 
         $estate->advanceOnboarding('gates');
+
+        $audit->record(
+            $request->user(),
+            'estate.onboarding_saved',
+            'Saved estate details during setup',
+            $estate->id,
+            $estate,
+            $changes,
+        );
 
         return redirect()
             ->route('app.onboarding.show')
             ->with('status', 'Estate details saved. Next, confirm your gates.');
     }
 
-    public function saveGates(Request $request, EstateStaffInviter $inviter): RedirectResponse
+    public function saveGates(Request $request, EstateStaffInviter $inviter, AuditLogger $audit): RedirectResponse
     {
         $estate = $this->estate($request);
 
@@ -106,12 +119,20 @@ class OnboardingController extends Controller
         $estate->gates()->whereNotIn('id', $keep)->delete();
         $estate->advanceOnboarding('team');
 
+        $audit->record(
+            $request->user(),
+            'estate.gates_updated',
+            'Updated gates: '.$names->join(', '),
+            $estate->id,
+            $estate,
+        );
+
         return redirect()
             ->route('app.onboarding.show')
             ->with('status', 'Gates saved. Invite a guard so the desk can start checking visitors.');
     }
 
-    public function saveTeam(Request $request, EstateStaffInviter $inviter): RedirectResponse
+    public function saveTeam(Request $request, EstateStaffInviter $inviter, AuditLogger $audit): RedirectResponse
     {
         $estate = $this->estate($request);
 
@@ -150,7 +171,7 @@ class OnboardingController extends Controller
                 ? $validated['guard_gate']
                 : $estate->gates()->value('name');
 
-            $inviter->invite($estate, [
+            $guard = $inviter->invite($estate, [
                 'name' => $validated['guard_name'],
                 'email' => $validated['guard_email'],
                 'role' => 'guard',
@@ -159,11 +180,23 @@ class OnboardingController extends Controller
                 'preferred_otp_channel' => $estate->default_otp_channel,
             ]);
 
+            $audit->record(
+                $request->user(),
+                'user.invited',
+                'Invited '.$guard->name.' ('.$guard->email.') as guard',
+                $estate->id,
+                $guard,
+                [
+                    'email' => ['from' => null, 'to' => $guard->email],
+                    'role' => ['from' => null, 'to' => 'guard'],
+                ],
+            );
+
             $messages[] = 'Guard invite queued for '.$validated['guard_email'];
         }
 
         if ($residentFilled) {
-            $inviter->invite($estate, [
+            $resident = $inviter->invite($estate, [
                 'name' => $validated['resident_name'],
                 'email' => $validated['resident_email'],
                 'role' => 'resident',
@@ -171,6 +204,18 @@ class OnboardingController extends Controller
                 'unit_number' => $validated['resident_unit'] ?? null,
                 'preferred_otp_channel' => $estate->default_otp_channel,
             ]);
+
+            $audit->record(
+                $request->user(),
+                'user.invited',
+                'Invited '.$resident->name.' ('.$resident->email.') as resident',
+                $estate->id,
+                $resident,
+                [
+                    'email' => ['from' => null, 'to' => $resident->email],
+                    'role' => ['from' => null, 'to' => 'resident'],
+                ],
+            );
 
             $messages[] = 'Resident invite queued for '.$validated['resident_email'];
         }
@@ -186,10 +231,18 @@ class OnboardingController extends Controller
             ->with('status', $status);
     }
 
-    public function complete(Request $request): RedirectResponse
+    public function complete(Request $request, AuditLogger $audit): RedirectResponse
     {
         $estate = $this->estate($request);
         $estate->advanceOnboarding('complete');
+
+        $audit->record(
+            $request->user(),
+            'estate.onboarding_completed',
+            $estate->name.' setup was completed',
+            $estate->id,
+            $estate,
+        );
 
         return redirect()
             ->route('app.dashboard')

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\App;
 
 use App\Http\Controllers\Controller;
 use App\Models\Estate;
+use App\Support\AuditLogger;
 use App\Support\BillingPlans;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,7 +32,7 @@ class EstateController extends Controller
         return view('app.estates.create');
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, AuditLogger $audit): RedirectResponse
     {
         $this->authorizePlatform($request);
 
@@ -49,7 +50,20 @@ class EstateController extends Controller
         $validated['onboarding_step'] = 'complete';
         $validated['onboarding_completed_at'] = now();
 
-        Estate::create($validated);
+        $estate = Estate::create($validated);
+
+        $audit->record(
+            $request->user(),
+            'estate.created',
+            'Created estate '.$estate->name,
+            $estate->id,
+            $estate,
+            [
+                'name' => ['from' => null, 'to' => $estate->name],
+                'city' => ['from' => null, 'to' => $estate->city],
+                'subscription_plan' => ['from' => null, 'to' => $estate->subscription_plan],
+            ],
+        );
 
         return redirect()->route('app.estates.index')->with('status', 'Estate created.');
     }
@@ -71,18 +85,42 @@ class EstateController extends Controller
         return view('app.estates.edit', compact('estate'));
     }
 
-    public function update(Request $request, Estate $estate): RedirectResponse
+    public function update(Request $request, Estate $estate, AuditLogger $audit): RedirectResponse
     {
         $this->authorizeEstateManage($request, $estate);
 
-        $estate->update($this->validated($request, $estate));
+        $validated = $this->validated($request, $estate);
+        $changes = $audit->diff($estate, $validated);
+        $estate->update($validated);
+
+        if ($changes !== []) {
+            $audit->record(
+                $request->user(),
+                'estate.updated',
+                'Updated '.$estate->name,
+                $estate->id,
+                $estate,
+                $changes,
+            );
+        }
 
         return redirect()->route('app.estates.show', $estate)->with('status', 'Estate updated.');
     }
 
-    public function destroy(Request $request, Estate $estate): RedirectResponse
+    public function destroy(Request $request, Estate $estate, AuditLogger $audit): RedirectResponse
     {
         $this->authorizePlatform($request);
+
+        $audit->record(
+            $request->user(),
+            'estate.deleted',
+            'Deleted estate '.$estate->name,
+            $estate->id,
+            $estate,
+            [
+                'name' => ['from' => $estate->name, 'to' => null],
+            ],
+        );
 
         $estate->delete();
 
@@ -154,15 +192,23 @@ class EstateController extends Controller
 
     private function authorizeEstateAccess(Request $request, Estate $estate): void
     {
-        $user = $request->user();
-        abort_unless($user && ($user->isPlatformAdmin() || $user->estate_id === $estate->id), 403);
+        $this->authorizeEstateManage($request, $estate);
     }
 
     private function authorizeEstateManage(Request $request, Estate $estate): void
     {
         $user = $request->user();
+
+        abort_unless($user, 403);
+
+        if ($user->isPlatformAdmin()) {
+            return;
+        }
+
         abort_unless(
-            $user && ($user->isPlatformAdmin() || ($user->isEstateAdmin() && $user->estate_id === $estate->id)),
+            $user->isEstateAdmin()
+                && $user->estate_id !== null
+                && (int) $user->estate_id === (int) $estate->id,
             403
         );
     }
