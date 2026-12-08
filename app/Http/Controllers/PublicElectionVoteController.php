@@ -77,6 +77,12 @@ class PublicElectionVoteController extends Controller
             return back()->with('vote_notice', PublicElectionVoting::WAIT);
         }
 
+        if ($result === 'failed') {
+            return back()
+                ->with('vote_error', PublicElectionVoting::FAILED)
+                ->withInput();
+        }
+
         session()->put($this->pendingKey($election), ElectionBallotKey::normalize((string) $request->input('email')));
 
         return redirect()

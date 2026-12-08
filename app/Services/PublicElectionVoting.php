@@ -9,14 +9,18 @@ use App\Models\ElectionVoterOtp;
 use App\Support\AuditLogger;
 use App\Support\ElectionBallotKey;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
+use Throwable;
 
 class PublicElectionVoting
 {
     public const NOTICE = 'If this address is on the voter list, we emailed a 6-digit code. It expires in 10 minutes.';
 
     public const WAIT = 'Please wait a few minutes before requesting another code.';
+
+    public const FAILED = 'We could not email a voting code just now. Please try again in a moment.';
 
     public const INVALID = 'That code is not valid. Request a new one if it has expired.';
 
@@ -74,7 +78,7 @@ class PublicElectionVoting
             ->whereNull('consumed_at')
             ->update(['consumed_at' => now()]);
 
-        ElectionVoterOtp::query()->create([
+        $otp = ElectionVoterOtp::query()->create([
             'election_id' => $election->id,
             'voter_key' => $key,
             'code_hash' => Hash::make($code),
@@ -82,11 +86,23 @@ class PublicElectionVoting
             'attempts' => 0,
         ]);
 
-        Mail::to($email)->send(new ElectionVoteCodeMail(
-            $code,
-            $election->title,
-            $election->estate?->name ?? 'your estate',
-        ));
+        try {
+            Mail::to($email)->send(new ElectionVoteCodeMail(
+                $code,
+                $election->title,
+                $election->estate?->name ?? 'your estate',
+            ));
+        } catch (Throwable $exception) {
+            $otp->delete();
+            RateLimiter::clear($emailLimit);
+            Log::error('Election voting code email failed.', [
+                'election_id' => $election->id,
+                'exception' => $exception::class,
+                'message' => $exception->getMessage(),
+            ]);
+
+            return 'failed';
+        }
 
         return 'sent';
     }

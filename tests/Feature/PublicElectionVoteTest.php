@@ -18,7 +18,9 @@ use App\Support\ElectionBallotKey;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use RuntimeException;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -96,6 +98,41 @@ class PublicElectionVoteTest extends TestCase
         $this->assertStringNotContainsString('voter@example.com', $logged);
         $this->assertStringNotContainsString($code, $logged);
         $this->assertStringNotContainsString($candidate->name, $logged);
+    }
+
+    public function test_a_mail_failure_is_shown_and_does_not_keep_the_code(): void
+    {
+        [$election] = $this->ballot();
+        ElectionVoter::create([
+            'election_id' => $election->id,
+            'email' => 'voter@example.com',
+        ]);
+
+        Log::spy();
+        Mail::shouldReceive('to')
+            ->once()
+            ->andThrow(new RuntimeException('smtp down'));
+
+        $this->post(route('elections.public.email', $election->public_vote_token), [
+            'email' => 'voter@example.com',
+        ])->assertRedirect()
+            ->assertSessionHas('vote_error', PublicElectionVoting::FAILED);
+
+        $this->assertDatabaseCount('election_voter_otps', 0);
+        $this->get(route('elections.public.show', $election->public_vote_token))
+            ->assertOk()
+            ->assertDontSee('Enter your code');
+
+        Log::shouldHaveReceived('error')
+            ->once()
+            ->withArgs(function (string $message, array $context): bool {
+                $encoded = json_encode($context);
+
+                return $message === 'Election voting code email failed.'
+                    && ($context['exception'] ?? null) === RuntimeException::class
+                    && $encoded !== false
+                    && ! str_contains($encoded, 'voter@example.com');
+            });
     }
 
     public function test_otp_expires_and_locks_after_five_attempts(): void
