@@ -431,6 +431,136 @@ class PublicElectionVoteTest extends TestCase
             });
     }
 
+    public function test_next_voter_clears_the_session_for_someone_else(): void
+    {
+        [$election, $position, $candidate] = $this->ballot();
+        ElectionVoter::create([
+            'election_id' => $election->id,
+            'email' => 'voter@example.com',
+        ]);
+        ElectionVoter::create([
+            'election_id' => $election->id,
+            'email' => 'next@example.com',
+        ]);
+
+        $this->signInAndCast($election, $position, $candidate);
+        $receipt = ElectionVoter::query()->where('email', 'voter@example.com')->value('receipt_code');
+
+        $this->get(route('elections.public.show', $election->public_vote_token))
+            ->assertOk()
+            ->assertSee('Next voter')
+            ->assertSee($receipt)
+            ->assertHeader('Cache-Control', 'no-store, private');
+
+        $this->post(route('elections.public.sign-out', $election->public_vote_token))
+            ->assertRedirect(route('elections.public.show', $election->public_vote_token));
+
+        $this->get(route('elections.public.show', $election->public_vote_token))
+            ->assertOk()
+            ->assertSee('Vote with your email')
+            ->assertDontSee($receipt);
+
+        $this->post(route('elections.public.email', $election->public_vote_token), [
+            'email' => 'next@example.com',
+        ])->assertSessionHas('vote_notice', PublicElectionVoting::NOTICE);
+
+        $this->get(route('elections.public.show', $election->public_vote_token))
+            ->assertOk()
+            ->assertSee('Enter your code')
+            ->assertSee('Not you? Use a different email')
+            ->assertDontSee($receipt)
+            ->assertHeader('Cache-Control', 'no-store, private');
+    }
+
+    public function test_idle_voter_session_ends_and_cannot_cast(): void
+    {
+        $this->assertSame(5, (int) config('election.voter_idle_minutes'));
+
+        [$election, $position, $candidate] = $this->ballot();
+        ElectionVoter::create([
+            'election_id' => $election->id,
+            'email' => 'voter@example.com',
+        ]);
+
+        $this->post(route('elections.public.email', $election->public_vote_token), [
+            'email' => 'voter@example.com',
+        ]);
+        $this->post(route('elections.public.verify', $election->public_vote_token), [
+            'code' => $this->sentCode(),
+        ]);
+
+        $this->get(route('elections.public.show', $election->public_vote_token))
+            ->assertOk()
+            ->assertSee('Submit final ballot')
+            ->assertSee('Not you? Use a different email')
+            ->assertHeader('Cache-Control', 'no-store, private');
+
+        $this->travelTo(now()->addMinutes(5)->addSecond());
+
+        $this->post(route('elections.public.cast', $election->public_vote_token), [
+            'confirm' => '1',
+            'choices' => [$position->id => $candidate->id],
+        ])->assertRedirect(route('elections.public.show', $election->public_vote_token))
+            ->assertSessionHas('vote_notice', PublicElectionVoting::EXPIRED);
+
+        $this->assertDatabaseCount('election_ballots', 0);
+
+        $this->get(route('elections.public.show', $election->public_vote_token))
+            ->assertOk()
+            ->assertSee('Vote with your email')
+            ->assertSee(PublicElectionVoting::EXPIRED)
+            ->assertDontSee('Submit final ballot');
+
+        $this->travelBack();
+    }
+
+    public function test_not_you_returns_to_the_email_screen(): void
+    {
+        [$election] = $this->ballot();
+        ElectionVoter::create([
+            'election_id' => $election->id,
+            'email' => 'voter@example.com',
+        ]);
+
+        $this->post(route('elections.public.email', $election->public_vote_token), [
+            'email' => 'voter@example.com',
+        ]);
+
+        $this->post(route('elections.public.sign-out', $election->public_vote_token))
+            ->assertRedirect(route('elections.public.show', $election->public_vote_token));
+
+        $this->get(route('elections.public.show', $election->public_vote_token))
+            ->assertOk()
+            ->assertSee('Vote with your email')
+            ->assertDontSee('Enter your code');
+    }
+
+    public function test_an_email_that_already_voted_is_told_to_use_another(): void
+    {
+        [$election] = $this->ballot();
+        ElectionVoter::create([
+            'election_id' => $election->id,
+            'email' => 'voter@example.com',
+            'voted_at' => now(),
+            'receipt_code' => 'AAAAAAAAAAAA',
+        ]);
+
+        $this->post(route('elections.public.email', $election->public_vote_token), [
+            'email' => 'voter@example.com',
+        ])->assertRedirect(route('elections.public.show', $election->public_vote_token))
+            ->assertSessionHas('vote_error', PublicElectionVoting::ALREADY);
+
+        Mail::assertNothingSent();
+        $this->assertDatabaseCount('election_voter_otps', 0);
+
+        $this->get(route('elections.public.show', $election->public_vote_token))
+            ->assertOk()
+            ->assertSee('This email has already voted.')
+            ->assertSee('Use a different email')
+            ->assertDontSee('AAAAAAAAAAAA')
+            ->assertDontSee('Enter your code');
+    }
+
     public function test_resident_login_cannot_vote_in_an_email_election(): void
     {
         [$election, $position, $candidate] = $this->ballot();

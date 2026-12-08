@@ -48,6 +48,12 @@
                 @enderror
                 <button type="submit" class="btn-primary">Email me a code</button>
             </form>
+            @if (session('vote_error') === \App\Services\PublicElectionVoting::ALREADY)
+                <form method="POST" action="{{ route('elections.public.sign-out', ['token' => $election->public_vote_token]) }}" class="contact-form" style="margin-top: 1rem;">
+                    @csrf
+                    <button type="submit" class="btn-secondary">Use a different email</button>
+                </form>
+            @endif
         @elseif ($step === 'voted')
             <div class="contact-form">
                 <h2 class="section-heading">You have already voted.</h2>
@@ -58,6 +64,10 @@
                     <p><code>{{ $receiptCode }}</code></p>
                 @endif
                 <p><a href="{{ route('elections.public.receipts', ['token' => $election->public_vote_token]) }}">View receipt list</a></p>
+                <form method="POST" action="{{ route('elections.public.sign-out', ['token' => $election->public_vote_token]) }}" class="contact-form" style="margin-top: 1rem;">
+                    @csrf
+                    <button type="submit" class="btn-primary">Next voter</button>
+                </form>
             </div>
         @elseif ($step === 'code')
             <form method="POST" action="{{ route('elections.public.verify', ['token' => $election->public_vote_token]) }}" class="contact-form">
@@ -74,6 +84,10 @@
                 @csrf
                 <input type="hidden" name="email" value="{{ $pendingEmail }}">
                 <button type="submit" class="btn-secondary">Send another code</button>
+            </form>
+            <form method="POST" action="{{ route('elections.public.sign-out', ['token' => $election->public_vote_token]) }}" class="contact-form" style="margin-top: 1rem;">
+                @csrf
+                <button type="submit" class="btn-secondary">Not you? Use a different email</button>
             </form>
         @else
             <form method="POST" action="{{ route('elections.public.cast', ['token' => $election->public_vote_token]) }}" class="contact-form">
@@ -112,7 +126,30 @@
                 @enderror
                 <button type="submit" class="btn-primary">Submit final ballot</button>
             </form>
+            <form method="POST" action="{{ route('elections.public.sign-out', ['token' => $election->public_vote_token]) }}" class="contact-form" style="margin-top: 1rem;">
+                @csrf
+                <button type="submit" class="btn-secondary">Not you? Use a different email</button>
+            </form>
         @endif
     </div>
 </section>
+@if (in_array($step, ['code', 'ballot', 'voted'], true))
+    <script>
+        (function () {
+            var idleMs = {{ (int) $idleMinutes }} * 60 * 1000;
+            var leaveUrl = @json(route('elections.public.sign-out', ['token' => $election->public_vote_token]));
+            var timer;
+            function arm() {
+                window.clearTimeout(timer);
+                timer = window.setTimeout(function () {
+                    window.location.assign(leaveUrl);
+                }, idleMs);
+            }
+            ['click', 'keydown', 'input', 'touchstart'].forEach(function (name) {
+                document.addEventListener(name, arm, { passive: true });
+            });
+            arm();
+        })();
+    </script>
+@endif
 @endsection

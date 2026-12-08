@@ -24,6 +24,10 @@ class PublicElectionVoting
 
     public const INVALID = 'That code is not valid. Request a new one if it has expired.';
 
+    public const ALREADY = 'This email has already voted.';
+
+    public const EXPIRED = 'Your voting session expired. Enter an email to continue.';
+
     public const TTL_MINUTES = 10;
 
     public const MAX_ATTEMPTS = 5;
@@ -60,13 +64,17 @@ class PublicElectionVoting
 
         $election->loadMissing('estate');
 
-        $listed = ElectionVoter::query()
+        $voter = ElectionVoter::query()
             ->where('election_id', $election->id)
             ->where('email', $email)
-            ->exists();
+            ->first();
 
-        if (! $listed) {
+        if (! $voter) {
             return 'sent';
+        }
+
+        if ($voter->voted_at !== null) {
+            return 'voted';
         }
 
         $key = ElectionBallotKey::for($election, $email);

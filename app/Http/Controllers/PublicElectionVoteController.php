@@ -13,6 +13,7 @@ use App\Support\ElectionReceiptCode;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -21,15 +22,17 @@ use Throwable;
 
 class PublicElectionVoteController extends Controller
 {
-    public function show(Request $request, string $token): View
+    public function show(Request $request, string $token): Response
     {
         $election = $this->election($token);
+        $expired = $this->expireIfIdle($election);
 
         if (! $election->isOpen()) {
-            return view('elections.public-vote', [
-                'election' => $election,
-                'step' => 'closed',
-            ]);
+            return $this->renderVote($election, 'closed');
+        }
+
+        if ($expired) {
+            session()->flash('vote_notice', PublicElectionVoting::EXPIRED);
         }
 
         $email = $this->verifiedEmail($election);
@@ -40,29 +43,32 @@ class PublicElectionVoteController extends Controller
             if (! $voter) {
                 session()->forget($this->verifiedKey($election));
             } elseif ($this->alreadyVoted($election, $voter, $email)) {
-                return view('elections.public-vote', [
-                    'election' => $election,
-                    'step' => 'voted',
+                return $this->renderVote($election, 'voted', [
                     'receiptCode' => $voter->receipt_code,
                     'recordedAt' => $this->recordedAt($voter),
                 ]);
             } else {
                 $election->load('positions.candidates');
 
-                return view('elections.public-vote', [
-                    'election' => $election,
-                    'step' => 'ballot',
-                ]);
+                return $this->renderVote($election, 'ballot');
             }
         }
 
         $pending = session($this->pendingKey($election));
 
-        return view('elections.public-vote', [
-            'election' => $election,
-            'step' => is_string($pending) && $pending !== '' ? 'code' : 'email',
+        return $this->renderVote($election, is_string($pending) && $pending !== '' ? 'code' : 'email', [
             'pendingEmail' => is_string($pending) ? $pending : '',
         ]);
+    }
+
+    public function signOut(string $token): RedirectResponse
+    {
+        $election = $this->election($token);
+        $this->clearVoterSession($election);
+
+        return redirect()
+            ->route('elections.public.show', ['token' => $token])
+            ->header('Cache-Control', 'no-store, private');
     }
 
     public function requestCode(Request $request, string $token, PublicElectionVoting $voting): RedirectResponse
@@ -72,6 +78,8 @@ class PublicElectionVoteController extends Controller
         if (! $election->isOpen()) {
             return redirect()->route('elections.public.show', ['token' => $token]);
         }
+
+        $this->expireIfIdle($election);
         $result = $voting->requestCode($election, (string) $request->input('email', ''), (string) $request->ip());
 
         if ($result === 'invalid') {
@@ -90,7 +98,18 @@ class PublicElectionVoteController extends Controller
                 ->withInput();
         }
 
+        if ($result === 'voted') {
+            $this->clearVoterSession($election);
+
+            return redirect()
+                ->route('elections.public.show', ['token' => $token])
+                ->with('vote_error', PublicElectionVoting::ALREADY)
+                ->header('Cache-Control', 'no-store, private');
+        }
+
+        session()->forget($this->verifiedKey($election));
         session()->put($this->pendingKey($election), ElectionBallotKey::normalize((string) $request->input('email')));
+        $this->touchSession($election);
 
         return redirect()
             ->route('elections.public.show', ['token' => $token])
@@ -104,6 +123,13 @@ class PublicElectionVoteController extends Controller
         if (! $election->isOpen()) {
             return redirect()->route('elections.public.show', ['token' => $token]);
         }
+
+        if ($this->expireIfIdle($election)) {
+            return redirect()
+                ->route('elections.public.show', ['token' => $token])
+                ->with('vote_notice', PublicElectionVoting::EXPIRED);
+        }
+
         $email = session($this->pendingKey($election));
         $code = trim((string) $request->input('code', ''));
 
@@ -114,6 +140,7 @@ class PublicElectionVoteController extends Controller
         $request->session()->regenerate();
         session()->forget($this->pendingKey($election));
         session()->put($this->verifiedKey($election), $email);
+        $this->touchSession($election);
 
         return redirect()->route('elections.public.show', ['token' => $token]);
     }
@@ -125,6 +152,13 @@ class PublicElectionVoteController extends Controller
         if (! $election->isOpen()) {
             return redirect()->route('elections.public.show', ['token' => $token]);
         }
+
+        if ($this->expireIfIdle($election)) {
+            return redirect()
+                ->route('elections.public.show', ['token' => $token])
+                ->with('vote_notice', PublicElectionVoting::EXPIRED);
+        }
+
         $email = $this->verifiedEmail($election);
 
         if (! $email) {
@@ -360,5 +394,63 @@ class PublicElectionVoteController extends Controller
     private function verifiedKey(Election $election): string
     {
         return 'public_vote.'.$election->id;
+    }
+
+    private function activityKey(Election $election): string
+    {
+        return 'public_vote_activity.'.$election->id;
+    }
+
+    private function idleSeconds(): int
+    {
+        return max(1, (int) config('election.voter_idle_minutes', 5)) * 60;
+    }
+
+    private function expireIfIdle(Election $election): bool
+    {
+        $hasVoter = session()->has($this->verifiedKey($election)) || session()->has($this->pendingKey($election));
+        $seen = session($this->activityKey($election));
+
+        if (! $hasVoter || ! is_numeric($seen)) {
+            return false;
+        }
+
+        if (now()->timestamp - (int) $seen < $this->idleSeconds()) {
+            return false;
+        }
+
+        $this->clearVoterSession($election);
+
+        return true;
+    }
+
+    private function touchSession(Election $election): void
+    {
+        session()->put($this->activityKey($election), now()->timestamp);
+    }
+
+    private function clearVoterSession(Election $election): void
+    {
+        session()->forget([
+            $this->verifiedKey($election),
+            $this->pendingKey($election),
+            $this->activityKey($election),
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $extra
+     */
+    private function renderVote(Election $election, string $step, array $extra = []): Response
+    {
+        if (in_array($step, ['code', 'ballot', 'voted'], true)) {
+            $this->touchSession($election);
+        }
+
+        return response(view('elections.public-vote', array_merge([
+            'election' => $election,
+            'step' => $step,
+            'idleMinutes' => (int) config('election.voter_idle_minutes', 5),
+        ], $extra)))->header('Cache-Control', 'no-store, private');
     }
 }
