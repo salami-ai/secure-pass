@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Mail\ElectionVoteCodeMail;
+use App\Mail\ElectionVoteReceiptMail;
 use App\Models\AuditLog;
 use App\Models\Election;
 use App\Models\ElectionBallot;
@@ -292,6 +293,142 @@ class PublicElectionVoteTest extends TestCase
                 ->value('election_candidate_id')
         );
         $this->assertSame(1, AuditLog::query()->where('action', 'election.vote_cast')->count());
+    }
+
+    public function test_a_recorded_vote_gets_a_receipt_without_revealing_choices(): void
+    {
+        [$election, $position, $candidate] = $this->ballot();
+        ElectionVoter::create([
+            'election_id' => $election->id,
+            'email' => 'voter@example.com',
+        ]);
+
+        $this->signInAndCast($election, $position, $candidate);
+
+        $voter = ElectionVoter::query()->where('email', 'voter@example.com')->firstOrFail();
+        $this->assertMatchesRegularExpression('/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{12}$/', (string) $voter->receipt_code);
+        $this->assertArrayNotHasKey('receipt_code', ElectionBallot::query()->firstOrFail()->getAttributes());
+
+        $recordedAt = $voter->voted_at->timezone('Africa/Lagos')->format('M j, Y g:i A');
+
+        Mail::assertSent(ElectionVoteReceiptMail::class, function (ElectionVoteReceiptMail $mail) use ($voter, $election, $recordedAt, $candidate) {
+            $html = $mail->render();
+
+            return $mail->electionTitle === $election->title
+                && $mail->receiptCode === $voter->receipt_code
+                && $mail->recordedAt === $recordedAt
+                && str_contains($html, 'Your vote is final')
+                && ! str_contains($html, $candidate->name)
+                && ! str_contains($html, 'voter@example.com');
+        });
+
+        $this->get(route('elections.public.show', $election->public_vote_token))
+            ->assertOk()
+            ->assertSee($voter->receipt_code)
+            ->assertSee($recordedAt)
+            ->assertSee('Your vote is final')
+            ->assertDontSee($candidate->name);
+
+        $audit = AuditLog::query()->where('action', 'election.vote_cast')->firstOrFail();
+        $this->assertStringNotContainsString($voter->receipt_code, $audit->toJson());
+
+        $this->get(route('elections.public.receipts', $election->public_vote_token))
+            ->assertOk()
+            ->assertSee('Receipts are published after the election closes.')
+            ->assertDontSee($voter->receipt_code);
+
+        $this->post(route('elections.public.receipts.check', $election->public_vote_token), [
+            'receipt' => $voter->receipt_code,
+        ])->assertRedirect()
+            ->assertSessionHas('vote_notice', 'Receipts are published after the election closes.');
+
+        $this->get(route('elections.public.receipts', $election->public_vote_token))
+            ->assertDontSee('This receipt was counted.');
+    }
+
+    public function test_closed_election_publishes_receipts_in_alphabetical_order(): void
+    {
+        [$election] = $this->ballot();
+        ElectionVoter::create([
+            'election_id' => $election->id,
+            'email' => 'later@example.com',
+            'voted_at' => now(),
+            'receipt_code' => 'ZZZZZZZZZZZ2',
+        ]);
+        ElectionVoter::create([
+            'election_id' => $election->id,
+            'email' => 'earlier@example.com',
+            'voted_at' => now()->subHour(),
+            'receipt_code' => 'AAAAAAAAAAAA',
+        ]);
+        $election->forceFill(['status' => 'closed'])->save();
+
+        $this->get(route('elections.public.receipts', $election->public_vote_token))
+            ->assertOk()
+            ->assertSee('2 votes recorded')
+            ->assertSeeInOrder(['AAAAAAAAAAAA', 'ZZZZZZZZZZZ2'])
+            ->assertDontSee('later@example.com')
+            ->assertDontSee('earlier@example.com');
+
+        $this->post(route('elections.public.receipts.check', $election->public_vote_token), [
+            'receipt' => 'aaaa aaaaaaaa',
+        ])->assertSessionHas('receipt_result', 'counted');
+
+        $this->get(route('elections.public.receipts', $election->public_vote_token))
+            ->assertSee('This receipt was counted.');
+
+        $this->post(route('elections.public.receipts.check', $election->public_vote_token), [
+            'receipt' => 'NOTAVALIDCODE',
+        ])->assertSessionHas('receipt_result', 'not_found');
+
+        $this->get(route('elections.public.receipts', $election->public_vote_token))
+            ->assertSee('That receipt was not found.');
+    }
+
+    public function test_a_receipt_email_failure_still_keeps_the_vote(): void
+    {
+        [$election, $position, $candidate] = $this->ballot();
+        ElectionVoter::create([
+            'election_id' => $election->id,
+            'email' => 'voter@example.com',
+        ]);
+
+        $this->post(route('elections.public.email', $election->public_vote_token), [
+            'email' => 'voter@example.com',
+        ]);
+        $this->post(route('elections.public.verify', $election->public_vote_token), [
+            'code' => $this->sentCode(),
+        ]);
+
+        Log::spy();
+        Mail::shouldReceive('to')->once()->andThrow(new RuntimeException('smtp down'));
+
+        $this->post(route('elections.public.cast', $election->public_vote_token), [
+            'confirm' => '1',
+            'choices' => [$position->id => $candidate->id],
+        ])->assertRedirect()
+            ->assertSessionHas('vote_notice', 'Your ballot has been recorded.');
+
+        $voter = ElectionVoter::query()->where('email', 'voter@example.com')->firstOrFail();
+        $this->assertNotNull($voter->receipt_code);
+        $this->assertSame(1, ElectionBallot::query()->count());
+
+        $this->get(route('elections.public.show', $election->public_vote_token))
+            ->assertOk()
+            ->assertSee($voter->receipt_code)
+            ->assertSee('Your vote is final');
+
+        Log::shouldHaveReceived('error')
+            ->once()
+            ->withArgs(function (string $message, array $context) use ($voter): bool {
+                $encoded = json_encode($context);
+
+                return $message === 'Election vote receipt email failed.'
+                    && ($context['exception'] ?? null) === RuntimeException::class
+                    && $encoded !== false
+                    && ! str_contains($encoded, (string) $voter->receipt_code)
+                    && ! str_contains($encoded, 'voter@example.com');
+            });
     }
 
     public function test_resident_login_cannot_vote_in_an_email_election(): void

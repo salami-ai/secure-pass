@@ -11,6 +11,7 @@ class ElectionVoter extends Model
         'election_id',
         'email',
         'voted_at',
+        'receipt_code',
     ];
 
     protected function casts(): array

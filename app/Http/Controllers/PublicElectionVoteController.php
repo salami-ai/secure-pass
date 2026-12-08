@@ -2,17 +2,22 @@
 
 namespace App\Http\Controllers;
 
+use App\Mail\ElectionVoteReceiptMail;
 use App\Models\Election;
 use App\Models\ElectionBallot;
 use App\Models\ElectionVoter;
 use App\Services\PublicElectionVoting;
 use App\Support\AuditLogger;
 use App\Support\ElectionBallotKey;
+use App\Support\ElectionReceiptCode;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\View\View;
+use Throwable;
 
 class PublicElectionVoteController extends Controller
 {
@@ -38,6 +43,8 @@ class PublicElectionVoteController extends Controller
                 return view('elections.public-vote', [
                     'election' => $election,
                     'step' => 'voted',
+                    'receiptCode' => $voter->receipt_code,
+                    'recordedAt' => $this->recordedAt($voter),
                 ]);
             } else {
                 $election->load('positions.candidates');
@@ -157,7 +164,10 @@ class PublicElectionVoteController extends Controller
 
                 if (! $locked || $locked->voted_at !== null || $this->ballotExists($election, $key)) {
                     if ($locked && $locked->voted_at === null && $this->ballotExists($election, $key)) {
-                        $locked->forceFill(['voted_at' => now()])->save();
+                        $locked->forceFill([
+                            'voted_at' => now(),
+                            'receipt_code' => $locked->receipt_code ?: ElectionReceiptCode::issue($election->id),
+                        ])->save();
                     }
 
                     return false;
@@ -180,7 +190,10 @@ class PublicElectionVoteController extends Controller
                     ]);
                 }
 
-                $locked->forceFill(['voted_at' => now()])->save();
+                $locked->forceFill([
+                    'voted_at' => now(),
+                    'receipt_code' => ElectionReceiptCode::issue($election->id),
+                ])->save();
 
                 return true;
             });
@@ -204,9 +217,102 @@ class PublicElectionVoteController extends Controller
             'Election voter',
         );
 
+        $voter->refresh();
+        $this->sendReceipt($election, $voter);
+
         return redirect()
             ->route('elections.public.show', ['token' => $token])
             ->with('vote_notice', 'Your ballot has been recorded.');
+    }
+
+    public function receipts(string $token): View
+    {
+        $election = $this->publishedElection($token);
+        $published = $election->isClosed();
+
+        return view('elections.public-receipts', [
+            'election' => $election,
+            'published' => $published,
+            'total' => $published ? $this->voteTotal($election) : 0,
+            'codes' => $published ? $this->receiptCodes($election) : collect(),
+            'result' => session('receipt_result'),
+            'query' => session('receipt_query', ''),
+        ]);
+    }
+
+    public function checkReceipt(Request $request, string $token): RedirectResponse
+    {
+        $election = $this->publishedElection($token);
+
+        if (! $election->isClosed()) {
+            return redirect()
+                ->route('elections.public.receipts', ['token' => $token])
+                ->with('vote_notice', 'Receipts are published after the election closes.');
+        }
+
+        $code = preg_replace('/[^A-Z0-9]/', '', strtoupper((string) $request->input('receipt', ''))) ?? '';
+        $found = $code !== '' && ElectionVoter::query()
+            ->where('election_id', $election->id)
+            ->where('receipt_code', $code)
+            ->exists();
+
+        return redirect()
+            ->route('elections.public.receipts', ['token' => $token])
+            ->with('receipt_result', $found ? 'counted' : 'not_found')
+            ->with('receipt_query', $code);
+    }
+
+    private function sendReceipt(Election $election, ElectionVoter $voter): void
+    {
+        if (! filled($voter->receipt_code) || $voter->voted_at === null) {
+            return;
+        }
+
+        try {
+            Mail::to($voter->email)->send(new ElectionVoteReceiptMail(
+                $election->title,
+                $this->recordedAt($voter),
+                $voter->receipt_code,
+            ));
+        } catch (Throwable $exception) {
+            Log::error('Election vote receipt email failed.', [
+                'election_id' => $election->id,
+                'exception' => $exception::class,
+            ]);
+        }
+    }
+
+    private function recordedAt(ElectionVoter $voter): string
+    {
+        return $voter->voted_at?->timezone('Africa/Lagos')->format('M j, Y g:i A') ?? '';
+    }
+
+    private function publishedElection(string $token): Election
+    {
+        return Election::query()
+            ->with('estate')
+            ->where('public_vote_token', $token)
+            ->firstOrFail();
+    }
+
+    private function voteTotal(Election $election): int
+    {
+        return ElectionVoter::query()
+            ->where('election_id', $election->id)
+            ->whereNotNull('voted_at')
+            ->count();
+    }
+
+    /**
+     * @return \Illuminate\Support\Collection<int, string>
+     */
+    private function receiptCodes(Election $election)
+    {
+        return ElectionVoter::query()
+            ->where('election_id', $election->id)
+            ->whereNotNull('receipt_code')
+            ->orderBy('receipt_code')
+            ->pluck('receipt_code');
     }
 
     private function election(string $token): Election

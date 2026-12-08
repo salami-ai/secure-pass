@@ -32,6 +32,7 @@
             <div class="contact-form">
                 <h2 class="section-heading">Voting is not open right now.</h2>
                 <p>This link only accepts ballots while the election is open and inside its voting window.</p>
+                <p><a href="{{ route('elections.public.receipts', ['token' => $election->public_vote_token]) }}">View receipt list</a></p>
             </div>
         @elseif ($step === 'email')
             <form method="POST" action="{{ route('elections.public.email', ['token' => $election->public_vote_token]) }}" class="contact-form">
@@ -50,7 +51,13 @@
         @elseif ($step === 'voted')
             <div class="contact-form">
                 <h2 class="section-heading">You have already voted.</h2>
-                <p>This ballot is final. It cannot be viewed or changed from this link.</p>
+                <p>Your vote is final. It cannot be viewed or changed.</p>
+                @if (! empty($receiptCode))
+                    <p>Recorded {{ $recordedAt }} (Africa/Lagos).</p>
+                    <p>Your receipt code</p>
+                    <p><code>{{ $receiptCode }}</code></p>
+                @endif
+                <p><a href="{{ route('elections.public.receipts', ['token' => $election->public_vote_token]) }}">View receipt list</a></p>
             </div>
         @elseif ($step === 'code')
             <form method="POST" action="{{ route('elections.public.verify', ['token' => $election->public_vote_token]) }}" class="contact-form">

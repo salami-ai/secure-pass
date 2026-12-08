@@ -110,6 +110,12 @@ Route::post('/vote/{token}/verify', [PublicElectionVoteController::class, 'verif
 Route::post('/vote/{token}/cast', [PublicElectionVoteController::class, 'cast'])
     ->where('token', '[A-Za-z0-9]{32,80}')
     ->name('elections.public.cast');
+Route::get('/vote/{token}/receipts', [PublicElectionVoteController::class, 'receipts'])
+    ->where('token', '[A-Za-z0-9]{32,80}')
+    ->name('elections.public.receipts');
+Route::post('/vote/{token}/receipts', [PublicElectionVoteController::class, 'checkReceipt'])
+    ->where('token', '[A-Za-z0-9]{32,80}')
+    ->name('elections.public.receipts.check');
 
 Route::get('/nominate/{estate?}', [NominationController::class, 'create'])->name('nominations.create');
 Route::post('/nominate/{estate}', [NominationController::class, 'store'])->name('nominations.store');
