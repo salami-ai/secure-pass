@@ -192,6 +192,8 @@ Route::middleware('auth')->prefix('app')->name('app.')->group(function () {
             Route::post('/elections/{election}/open', [ElectionController::class, 'open'])->name('elections.open');
             Route::post('/elections/{election}/close', [ElectionController::class, 'close'])->name('elections.close');
             Route::post('/elections/{election}/candidates', [ElectionController::class, 'storeCandidate'])->name('elections.candidates.store');
+            Route::post('/elections/{election}/candidates/{candidate}/photo', [ElectionController::class, 'updateCandidatePhoto'])->name('elections.candidates.photo.update');
+            Route::delete('/elections/{election}/candidates/{candidate}/photo', [ElectionController::class, 'destroyCandidatePhoto'])->name('elections.candidates.photo.destroy');
             Route::post('/elections/{election}/vote-link', [ElectionVoterController::class, 'updateLink'])->name('elections.vote-link');
             Route::post('/elections/{election}/voters', [ElectionVoterController::class, 'store'])->name('elections.voters.store');
             Route::delete('/elections/{election}/voters/{voter}', [ElectionVoterController::class, 'destroy'])->name('elections.voters.destroy');

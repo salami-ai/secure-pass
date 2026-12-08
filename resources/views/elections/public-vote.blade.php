@@ -99,7 +99,7 @@
                     <fieldset class="contact-form__full">
                         <legend class="section-heading">{{ $position->title }}</legend>
                         @foreach ($position->candidates as $candidate)
-                            <label class="auth-check">
+                            <label class="auth-check" style="align-items:center;">
                                 <input
                                     type="radio"
                                     name="choices[{{ $position->id }}]"
@@ -107,7 +107,8 @@
                                     @checked(old('choices.'.$position->id) == $candidate->id)
                                     required
                                 >
-                                <span>
+                                <x-candidate-photo :candidate="$candidate" :size="64" />
+                                <span style="min-width:0;flex:1;">
                                     {{ $candidate->name }}
                                     @if ($candidate->manifesto)
                                         <span class="block text-sm text-slate-400">{{ $candidate->manifesto }}</span>

@@ -156,6 +156,10 @@
         </section>
     @endif
 
+    @error('photo')
+        <p class="form-status form-status--error mb-4">{{ $message }}</p>
+    @enderror
+
     @foreach ($results as $row)
         <section class="glass-card mb-4 p-5">
             <h2 class="section-heading">{{ $row['position']->title }}</h2>
@@ -172,10 +176,29 @@
                         @forelse ($row['totals'] as $total)
                             <tr>
                                 <td>
-                                    {{ $total['candidate']->name }}
-                                    @if ($total['candidate']->manifesto)
-                                        <div class="text-xs text-slate-500">{{ $total['candidate']->manifesto }}</div>
-                                    @endif
+                                    <div style="display:flex;align-items:flex-start;gap:0.75rem;">
+                                        <x-candidate-photo :candidate="$total['candidate']" :size="56" />
+                                        <div style="min-width:0;flex:1;">
+                                            {{ $total['candidate']->name }}
+                                            @if ($total['candidate']->manifesto)
+                                                <div class="text-xs text-slate-500">{{ $total['candidate']->manifesto }}</div>
+                                            @endif
+                                            @if ($election->isDraft())
+                                                <form method="POST" action="{{ route('app.elections.candidates.photo.update', [$election, $total['candidate']]) }}" enctype="multipart/form-data" style="margin-top:0.5rem;">
+                                                    @csrf
+                                                    <input type="file" name="photo" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" required>
+                                                    <button type="submit" class="btn-secondary">{{ $total['candidate']->photo_path ? 'Replace photo' : 'Upload photo' }}</button>
+                                                </form>
+                                                @if ($total['candidate']->photo_path)
+                                                    <form method="POST" action="{{ route('app.elections.candidates.photo.destroy', [$election, $total['candidate']]) }}" style="margin-top:0.35rem;">
+                                                        @csrf
+                                                        @method('DELETE')
+                                                        <button type="submit" class="btn-secondary">Remove photo</button>
+                                                    </form>
+                                                @endif
+                                            @endif
+                                        </div>
+                                    </div>
                                 </td>
                                 <td>{{ $total['votes'] }}</td>
                             </tr>

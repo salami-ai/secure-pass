@@ -9,9 +9,11 @@ use App\Models\ElectionNomination;
 use App\Models\ElectionPosition;
 use App\Models\Estate;
 use App\Models\User;
+use App\Support\CandidatePhoto;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use Throwable;
 
 class ElectionController extends Controller
 {
@@ -225,6 +227,42 @@ class ElectionController extends Controller
         return back()->with('status', $nomination->nominee_name.' added as a candidate for '.$position->title.'.');
     }
 
+    public function updateCandidatePhoto(Request $request, Election $election, ElectionCandidate $candidate): RedirectResponse
+    {
+        $this->authorizeCandidateChange($request, $election, $candidate);
+
+        $validated = $request->validate([
+            'photo' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+        ]);
+
+        try {
+            $path = CandidatePhoto::store($validated['photo']);
+        } catch (Throwable) {
+            return back()->withErrors([
+                'photo' => 'That image could not be read. Upload a JPG, PNG, or WebP photo under 2 MB.',
+            ]);
+        }
+
+        $previous = $candidate->photo_path;
+        $candidate->update(['photo_path' => $path]);
+
+        if ($previous !== $path) {
+            CandidatePhoto::delete($previous);
+        }
+
+        return back()->with('status', 'Candidate photo saved.');
+    }
+
+    public function destroyCandidatePhoto(Request $request, Election $election, ElectionCandidate $candidate): RedirectResponse
+    {
+        $this->authorizeCandidateChange($request, $election, $candidate);
+
+        CandidatePhoto::delete($candidate->photo_path);
+        $candidate->update(['photo_path' => null]);
+
+        return back()->with('status', 'Candidate photo removed.');
+    }
+
     private function positionForNomination(Election $election, ElectionNomination $nomination): ?ElectionPosition
     {
         $labels = array_unique([
@@ -249,5 +287,15 @@ class ElectionController extends Controller
     {
         $estate = $this->managedEstate($request);
         abort_unless((int) $election->estate_id === (int) $estate->id, 403);
+    }
+
+    private function authorizeCandidateChange(Request $request, Election $election, ElectionCandidate $candidate): void
+    {
+        $this->authorizeElection($request, $election);
+        abort_unless(
+            $election->positions()->whereKey($candidate->election_position_id)->exists(),
+            404
+        );
+        abort_unless($election->isDraft(), 403, 'Candidate photos can only be changed while the election is in draft.');
     }
 }
