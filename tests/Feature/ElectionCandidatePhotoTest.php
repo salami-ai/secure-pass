@@ -82,7 +82,16 @@ class ElectionCandidatePhotoTest extends TestCase
             ->assertSee('Replace photo')
             ->assertSee('Remove photo')
             ->assertSee('alt="Ada Nominee"', false)
-            ->assertSee('loading="lazy"', false);
+            ->assertSee('loading="lazy"', false)
+            ->assertSee(route('elections.candidate-photo', ['file' => basename((string) $candidate->photo_path)]), false)
+            ->assertDontSee('/uploads/candidates/', false);
+
+        $this->get(route('elections.candidate-photo', ['file' => basename((string) $candidate->photo_path)]))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/jpeg');
+
+        $this->get('/candidate-photos/'.str_repeat('a', 32).'.jpg')->assertNotFound();
+        $this->get('/candidate-photos/not-a-photo.jpg')->assertNotFound();
 
         $previous = $full;
         $this->actingAs($admin)
@@ -227,6 +236,10 @@ class ElectionCandidatePhotoTest extends TestCase
             'Zara Other',
         ], false);
         $page->assertDontSee('ada.jpg');
+        $page->assertSee(route('elections.candidate-photo', ['file' => basename((string) $ada->photo_path)]), false);
+        $this->get(route('elections.candidate-photo', ['file' => basename((string) $ada->photo_path)]))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/jpeg');
 
         $this->post(route('elections.public.cast', $election->public_vote_token), [
             'confirm' => '1',

@@ -31,6 +31,7 @@ use App\Http\Controllers\Resident\VisitorPassController as ResidentVisitorPassCo
 use App\Http\Controllers\NominationController;
 use App\Http\Controllers\App\NominationController as AppNominationController;
 use App\Http\Controllers\App\ElectionVoterController;
+use App\Http\Controllers\CandidatePhotoController;
 use App\Http\Controllers\PublicElectionVoteController;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
@@ -97,6 +98,10 @@ Route::post('/contact', [MarketingController::class, 'submitContact'])->name('co
 Route::get('/terms', [MarketingController::class, 'terms'])->name('terms');
 Route::get('/privacy', [MarketingController::class, 'privacy'])->name('privacy');
 Route::get('/demo', DemoController::class)->name('demo');
+
+Route::get('/candidate-photos/{file}', [CandidatePhotoController::class, 'show'])
+    ->where('file', '[a-f0-9]{32}\.(jpg|png|webp)')
+    ->name('elections.candidate-photo');
 
 Route::get('/vote/{token}', [PublicElectionVoteController::class, 'show'])
     ->where('token', '[A-Za-z0-9]{32,80}')

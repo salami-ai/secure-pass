@@ -64,6 +64,8 @@ class ElectionCandidate extends Model
             return null;
         }
 
-        return asset($this->photo_path);
+        return route('elections.candidate-photo', [
+            'file' => basename((string) $this->photo_path),
+        ]);
     }
 }
