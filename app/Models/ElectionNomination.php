@@ -20,6 +20,7 @@ class ElectionNomination extends Model
         'pending' => 'Pending Review',
         'accepted' => 'Accepted',
         'rejected' => 'Rejected',
+        'declined' => 'Declined',
     ];
 
     protected $fillable = [
@@ -85,6 +86,21 @@ class ElectionNomination extends Model
     public function isRejected(): bool
     {
         return $this->status === 'rejected';
+    }
+
+    public function isDeclined(): bool
+    {
+        return $this->status === 'declined';
+    }
+
+    public function decline(User $reviewer, string $reason): void
+    {
+        $this->update([
+            'status' => 'declined',
+            'rejection_reason' => $reason,
+            'reviewed_by' => $reviewer->id,
+            'reviewed_at' => now(),
+        ]);
     }
 
     public function accept(User $reviewer): void

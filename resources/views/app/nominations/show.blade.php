@@ -20,7 +20,7 @@
             'pass-status-pill',
             'pass-status-pill--pending' => $nomination->isPending(),
             'pass-status-pill--checked-in' => $nomination->isAccepted(),
-            'pass-status-pill--denied' => $nomination->isRejected(),
+            'pass-status-pill--denied' => $nomination->isRejected() || $nomination->isDeclined(),
         ])>
             {{ $nomination->statusLabel() }}
         </span>
@@ -64,9 +64,9 @@
             </div>
         @endif
 
-        @if ($nomination->isRejected() && $nomination->rejection_reason)
+        @if (($nomination->isRejected() || $nomination->isDeclined()) && $nomination->rejection_reason)
             <div class="nomination-details__section nomination-details__section--full">
-                <h4>Rejection Reason</h4>
+                <h4>{{ $nomination->isDeclined() ? 'Decline Reason' : 'Rejection Reason' }}</h4>
                 <div class="nomination-rejection">
                     {{ $nomination->rejection_reason }}
                 </div>

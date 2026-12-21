@@ -199,6 +199,12 @@
     @error('photo')
         <p class="form-status form-status--error mb-4">{{ $message }}</p>
     @enderror
+    @error('reason')
+        <p class="form-status form-status--error mb-4">{{ $message }}</p>
+    @enderror
+    @error('confirm')
+        <p class="form-status form-status--error mb-4">Enter a reason and confirm the removal.</p>
+    @enderror
 
     @foreach ($results as $row)
         <section class="glass-card mb-4 p-5">
@@ -236,6 +242,19 @@
                                                         <button type="submit" class="btn-secondary">Remove photo</button>
                                                     </form>
                                                 @endif
+                                                <form method="POST" action="{{ route('app.elections.candidates.destroy', [$election, $total['candidate']]) }}" style="margin-top:0.5rem;">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <label>
+                                                        <span class="text-xs text-slate-400">Reason for removal</span>
+                                                        <input type="text" name="reason" maxlength="500" placeholder="Declined nomination" required>
+                                                    </label>
+                                                    <label class="auth-check" style="margin-top:0.35rem;">
+                                                        <input type="checkbox" name="confirm" value="1" required>
+                                                        <span>Confirm removal of {{ $total['candidate']->name }}</span>
+                                                    </label>
+                                                    <button type="submit" class="btn-secondary">Remove candidate</button>
+                                                </form>
                                             @endif
                                         </div>
                                     </div>

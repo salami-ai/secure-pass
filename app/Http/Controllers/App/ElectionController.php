@@ -9,6 +9,7 @@ use App\Models\ElectionNomination;
 use App\Models\ElectionPosition;
 use App\Models\Estate;
 use App\Models\User;
+use App\Support\AuditLogger;
 use App\Support\CandidatePhoto;
 use App\Support\ElectionResults;
 use Illuminate\Http\RedirectResponse;
@@ -236,6 +237,49 @@ class ElectionController extends Controller
         return back()->with('status', $nomination->nominee_name.' added as a candidate for '.$position->title.'.');
     }
 
+    public function destroyCandidate(Request $request, Election $election, ElectionCandidate $candidate, AuditLogger $audit): RedirectResponse
+    {
+        $this->authorizeCandidateChange($request, $election, $candidate);
+
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'max:500'],
+            'confirm' => ['accepted'],
+        ]);
+
+        if ($candidate->ballots()->exists() || $candidate->votes()->exists()) {
+            return back()->with('error', $candidate->name.' cannot be removed because a ballot has already been recorded.');
+        }
+
+        $position = $candidate->position;
+        $name = $candidate->name;
+        $reason = trim($validated['reason']);
+
+        $nomination = $this->acceptedNominationFor($election, $position, $name);
+        $nomination?->decline($request->user(), $reason);
+
+        $candidate->delete();
+
+        $audit->record(
+            $request->user(),
+            'election.candidate_removed',
+            $name.' was removed from '.$position->title.'. Reason: '.$reason,
+            $election->estate_id,
+            $election,
+            [
+                'candidate' => ['from' => $name, 'to' => null],
+                'position' => ['from' => $position->title, 'to' => null],
+                'reason' => ['from' => null, 'to' => $reason],
+            ],
+        );
+
+        $message = $name.' was removed from '.$position->title.'.';
+        if ($nomination) {
+            $message .= ' The nomination is marked declined.';
+        }
+
+        return back()->with('status', $message);
+    }
+
     public function updateCandidatePhoto(Request $request, Election $election, ElectionCandidate $candidate): RedirectResponse
     {
         $this->authorizeCandidateChange($request, $election, $candidate);
@@ -305,6 +349,18 @@ class ElectionController extends Controller
             $election->positions()->whereKey($candidate->election_position_id)->exists(),
             404
         );
-        abort_unless($election->isDraft(), 403, 'Candidate photos can only be changed while the election is in draft.');
+        abort_unless($election->isDraft(), 403, 'Candidates can only be changed while the election is in draft.');
+    }
+
+    private function acceptedNominationFor(Election $election, ElectionPosition $position, string $name): ?ElectionNomination
+    {
+        $election->loadMissing('positions');
+
+        return ElectionNomination::query()
+            ->where('estate_id', $election->estate_id)
+            ->where('status', 'accepted')
+            ->whereRaw('LOWER(nominee_name) = ?', [strtolower($name)])
+            ->get()
+            ->first(fn (ElectionNomination $nomination) => $this->positionForNomination($election, $nomination)?->is($position));
     }
 }
