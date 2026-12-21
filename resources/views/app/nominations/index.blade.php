@@ -71,7 +71,7 @@
                                     'pass-status-pill',
                                     'pass-status-pill--pending' => $nomination->isPending(),
                                     'pass-status-pill--checked-in' => $nomination->isAccepted(),
-                                    'pass-status-pill--denied' => $nomination->isRejected(),
+                                    'pass-status-pill--denied' => $nomination->isRejected() || $nomination->isDeclined(),
                                 ])>
                                     {{ $nomination->statusLabel() }}
                                 </span>

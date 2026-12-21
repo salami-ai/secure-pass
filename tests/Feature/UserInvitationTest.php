@@ -158,26 +158,105 @@ class UserInvitationTest extends TestCase
             'email' => 'shadow@maplegrovepass.app',
         ]);
 
-        $peerAdmin = User::factory()->create([
-            'estate_id' => $estate->id,
-            'role' => 'estate_admin',
-            'preferred_otp_channel' => 'whatsapp',
-            'email' => 'peer@maplegrovepass.app',
-            'password_set_at' => now(),
-        ]);
+        $otherEstateAdmin = User::query()->where('email', 'ops@oakviewsecurepass.app')->firstOrFail();
 
         $this->actingAs($estateAdmin)
-            ->get(route('app.users.edit', $peerAdmin))
+            ->get(route('app.users.show', $otherEstateAdmin))
             ->assertForbidden();
 
         $this->actingAs($estateAdmin)
-            ->put(route('app.users.update', $peerAdmin), [
-                'name' => $peerAdmin->name,
-                'email' => $peerAdmin->email,
+            ->get(route('app.users.edit', $otherEstateAdmin))
+            ->assertForbidden();
+
+        $this->actingAs($estateAdmin)
+            ->put(route('app.users.update', $otherEstateAdmin), [
+                'name' => $otherEstateAdmin->name,
+                'email' => $otherEstateAdmin->email,
                 'role' => 'guard',
                 'preferred_otp_channel' => 'whatsapp',
             ])
             ->assertForbidden();
+    }
+
+    public function test_estate_two_admin_can_view_and_edit_users_in_that_estate_only(): void
+    {
+        $this->seed();
+
+        $estate = Estate::query()->findOrFail(2);
+        $admin = User::query()
+            ->where('estate_id', $estate->id)
+            ->where('role', 'estate_admin')
+            ->firstOrFail();
+
+        $peer = User::factory()->create([
+            'estate_id' => $estate->id,
+            'role' => 'estate_admin',
+            'preferred_otp_channel' => 'whatsapp',
+            'email' => 'peer-estate-2@securepass.test',
+            'password_set_at' => now(),
+        ]);
+
+        $resident = User::factory()->create([
+            'estate_id' => $estate->id,
+            'role' => 'resident',
+            'preferred_otp_channel' => 'whatsapp',
+            'email' => 'resident-estate-2@securepass.test',
+            'unit_number' => 'A-2',
+            'password_set_at' => now(),
+        ]);
+
+        $otherEstateResident = User::query()
+            ->where('estate_id', '!=', $estate->id)
+            ->where('role', 'resident')
+            ->firstOrFail();
+
+        $this->actingAs($admin)
+            ->get(route('app.users.show', $peer))
+            ->assertOk()
+            ->assertSee($peer->email);
+
+        $this->actingAs($admin)
+            ->get(route('app.users.edit', $peer))
+            ->assertOk()
+            ->assertSee('value="estate_admin"', false);
+
+        $this->actingAs($admin)
+            ->put(route('app.users.update', $peer), [
+                'name' => 'Peer Admin Updated',
+                'email' => $peer->email,
+                'phone' => '+234 801 000 0002',
+                'role' => 'estate_admin',
+                'preferred_otp_channel' => 'whatsapp',
+            ])
+            ->assertRedirect(route('app.users.show', $peer));
+
+        $this->assertSame('Peer Admin Updated', $peer->fresh()->name);
+        $this->assertSame($estate->id, $peer->fresh()->estate_id);
+
+        $this->actingAs($admin)
+            ->get(route('app.users.show', $resident))
+            ->assertOk();
+
+        $this->actingAs($admin)
+            ->get(route('app.users.edit', $resident))
+            ->assertOk();
+
+        $this->actingAs($admin)
+            ->get(route('app.users.show', $otherEstateResident))
+            ->assertForbidden();
+
+        $this->actingAs($admin)
+            ->get(route('app.users.edit', $otherEstateResident))
+            ->assertForbidden();
+
+        $this->actingAs($admin)
+            ->put(route('app.users.update', $resident), [
+                'name' => $resident->name,
+                'email' => $resident->email,
+                'role' => 'estate_admin',
+                'preferred_otp_channel' => 'whatsapp',
+            ])
+            ->assertSessionHasErrors('role');
     }
 
     public function test_estate_admin_can_invite_guards_and_residents(): void

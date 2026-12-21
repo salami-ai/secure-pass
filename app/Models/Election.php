@@ -16,6 +16,8 @@ class Election extends Model
         'starts_at',
         'ends_at',
         'status',
+        'public_vote_token',
+        'public_vote_enabled',
     ];
 
     protected function casts(): array
@@ -23,6 +25,7 @@ class Election extends Model
         return [
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
+            'public_vote_enabled' => 'boolean',
         ];
     }
 
@@ -41,9 +44,24 @@ class Election extends Model
         return $this->hasMany(ElectionVote::class);
     }
 
+    public function voters(): HasMany
+    {
+        return $this->hasMany(ElectionVoter::class);
+    }
+
+    public function ballots(): HasMany
+    {
+        return $this->hasMany(ElectionBallot::class);
+    }
+
     public function candidates(): HasManyThrough
     {
         return $this->hasManyThrough(ElectionCandidate::class, ElectionPosition::class);
+    }
+
+    public function usesEmailVoting(): bool
+    {
+        return filled($this->public_vote_token);
     }
 
     public function isDraft(): bool

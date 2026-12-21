@@ -4,6 +4,7 @@ namespace App\Http\Controllers\App\Platform;
 
 use App\Http\Controllers\Controller;
 use App\Models\Estate;
+use App\Support\AuditLogger;
 use App\Support\BillingPlans;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,7 +34,7 @@ class SubscriptionController extends Controller
         return view('app.platform.subscriptions', compact('estates', 'summary'));
     }
 
-    public function update(Request $request, Estate $estate): RedirectResponse
+    public function update(Request $request, Estate $estate, AuditLogger $audit): RedirectResponse
     {
         $validated = $request->validate([
             'subscription_plan' => ['required', 'in:starter,growth,enterprise'],
@@ -69,7 +70,19 @@ class SubscriptionController extends Controller
                 : ($estate->subscription_renews_at ?? BillingPlans::renewsAt($validated['billing_interval']));
         }
 
+        $changes = $audit->diff($estate, $payload);
         $estate->update($payload);
+
+        if ($changes !== []) {
+            $audit->record(
+                $request->user(),
+                'estate.subscription_updated',
+                'Updated subscription for '.$estate->name,
+                $estate->id,
+                $estate,
+                $changes,
+            );
+        }
 
         return back()->with('status', $estate->name.' subscription updated.');
     }

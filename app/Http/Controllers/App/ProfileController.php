@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\App;
 
 use App\Http\Controllers\Controller;
+use App\Support\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -19,7 +20,7 @@ class ProfileController extends Controller
         ]);
     }
 
-    public function update(Request $request): RedirectResponse
+    public function update(Request $request, AuditLogger $audit): RedirectResponse
     {
         $user = $request->user();
 
@@ -32,12 +33,24 @@ class ProfileController extends Controller
             'whatsapp_number' => ['nullable', 'string', 'max:40'],
         ]);
 
+        $changes = $audit->diff($user, $validated);
         $user->update($validated);
+
+        if ($changes !== []) {
+            $audit->record(
+                $user,
+                'settings.profile_updated',
+                $user->name.' updated their profile',
+                $user->estate_id,
+                $user,
+                $changes,
+            );
+        }
 
         return back()->with('status', 'Profile updated.');
     }
 
-    public function updatePassword(Request $request): RedirectResponse
+    public function updatePassword(Request $request, AuditLogger $audit): RedirectResponse
     {
         $validated = $request->validate([
             'current_password' => ['required', 'string'],
@@ -56,6 +69,14 @@ class ProfileController extends Controller
             'password' => $validated['password'],
             'password_set_at' => now(),
         ]);
+
+        $audit->record(
+            $user,
+            'settings.password_changed',
+            $user->name.' changed their password',
+            $user->estate_id,
+            $user,
+        );
 
         return back()->with('status', 'Password updated.');
     }

@@ -22,7 +22,7 @@
                             <td>{{ $election->starts_at->format('M j, Y') }} – {{ $election->ends_at->format('M j, Y') }}</td>
                             <td>{{ str($election->status)->headline() }}</td>
                             <td class="admin-actions">
-                                @if ($election->status === 'open')
+                                @if ($election->status === 'open' && ! $election->usesEmailVoting())
                                     <a href="{{ route('resident.elections.show', $election) }}">Vote</a>
                                 @else
                                     <x-action type="view" :href="route('resident.elections.show', $election)" />

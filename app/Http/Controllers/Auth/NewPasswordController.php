@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\AuditLogger;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,7 +30,7 @@ class NewPasswordController extends Controller
         ]);
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, AuditLogger $audit): RedirectResponse
     {
         $request->validate([
             'token' => ['required'],
@@ -54,10 +55,29 @@ class NewPasswordController extends Controller
         );
 
         if ($status !== Password::PASSWORD_RESET) {
+            if ($user) {
+                $audit->record(
+                    $user,
+                    'auth.password_reset_failed',
+                    $user->name.' could not reset their password',
+                    $user->estate_id,
+                    $user,
+                );
+            }
+
             return back()->withErrors(['email' => [__($status)]]);
         }
 
         $user = User::query()->where('email', $request->string('email'))->firstOrFail();
+        $audit->record(
+            $user,
+            $isInvitation ? 'auth.password_created' : 'auth.password_reset',
+            $isInvitation
+                ? $user->name.' created a password'
+                : $user->name.' reset their password',
+            $user->estate_id,
+            $user,
+        );
         Auth::login($user);
         $request->session()->regenerate();
 
